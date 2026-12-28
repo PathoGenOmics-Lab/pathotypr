@@ -73,17 +73,34 @@ impl LabelEvidence {
         self.present + self.absent + self.subthreshold
     }
 
-    /// The share of readable markers found present, or `None` when the label
-    /// could not be read at all.
+    /// Markers of this label the sample came down on one side of: present, or
+    /// read as carrying the reference allele.
+    ///
+    /// A marker whose variant sits under the calling threshold is not one of
+    /// them. It is evidence the lineage is there, not evidence against it, so
+    /// counting it with the markers read as reference would make a second
+    /// strain look less complete the more of it the reads show.
+    pub fn decided(&self) -> usize {
+        self.present + self.absent
+    }
+
+    /// The share of decided markers found present, or `None` when the label
+    /// was decided neither way.
     pub fn support(&self) -> Option<f32> {
-        match self.readable() {
+        match self.decided() {
             0 => None,
-            readable => Some(self.present as f32 / readable as f32),
+            decided => Some(self.present as f32 / decided as f32),
         }
     }
 
     /// The middle of the shares below the threshold, which estimates how much
     /// of the sample that population is.
+    ///
+    /// Only the markers that passed `MIN_SUBTHRESHOLD_PERCENT` are in it, so
+    /// close to that floor the estimate reads high: the markers of the same
+    /// lineage that fell under it are the low ones, and leaving them out pulls
+    /// the middle up. Read it as the order of magnitude of the share, not as a
+    /// measurement of it.
     pub fn median_subthreshold_percent(&self) -> Option<f32> {
         if self.subthreshold_percent.is_empty() {
             return None;
@@ -537,6 +554,29 @@ mod tests {
             report.evidence(),
             "subthreshold_allele=L2;L2.2(8/8,20.0%) subthreshold_allele=L4;L4.3(8/8,80.0%)"
         );
+    }
+
+    #[test]
+    fn a_whole_second_lineage_stays_a_mixture_when_one_marker_is_under_the_threshold() {
+        // Eight markers present and a ninth whose variant is in the reads
+        // under the threshold. That ninth marker is more evidence of a second
+        // strain, not less, so it must not soften the verdict.
+        let counts = evidence(&[
+            ("L4", present(12, 0)),
+            (
+                "L2;L2.2",
+                LabelEvidence {
+                    present: 8,
+                    absent: 0,
+                    subthreshold: 1,
+                    subthreshold_percent: vec![40.0],
+                    ..Default::default()
+                },
+            ),
+        ]);
+        let report = assess(&counts, "L4", &Thresholds::default());
+        assert_eq!(report.verdict(), Verdict::Mixed);
+        assert_eq!(report.evidence(), "conflicting_lineage=L2;L2.2(8/9)");
     }
 
     #[test]
