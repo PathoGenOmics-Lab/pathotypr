@@ -154,8 +154,13 @@ It produces two tables:
 - **per-marker hits**: one row per marker found, with the k-mer, its position,
   the reference and alternate alleles, the lineage the marker belongs to and,
   where the panel carries them, the gene and amino-acid change.
-- **summary**: one row per genome, with the count of hits per lineage and the
-  major lineage call.
+- **summary**: one row per genome, with the count of hits per lineage, the
+  major lineage call, and two columns saying whether one lineage accounts for
+  every marker that was read: a verdict of *clonal*, *possible_mixture* or
+  *mixture*, and the reasons behind it, each naming a lineage. An assembly that
+  kept both strains of a mixed sample carries both alleles of the second
+  lineage's markers, which is what those columns report; the markers also count
+  among the undetermined ones, since the lineage call cannot use them.
 
 @MARKER_HELP@
 

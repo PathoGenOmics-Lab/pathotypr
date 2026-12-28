@@ -126,6 +126,26 @@ the drugs with a grade 1 or 2 marker. Counting those paths as lineage levels
 reports whichever drug happens to carry the most markers, and most markers of
 the WHO catalogue are graded "not associated with resistance".
 
+### Step 5: One lineage, or more than one
+
+The counts are read a second time, asking not which lineage won but whether a
+single one accounts for all of them. A clonal sample carries every marker of
+its own lineage path and none of any other; two strains in one tube break that
+in ways the call itself cannot show, because the call reports one lineage
+whatever is in the sample.
+
+Reads make one thing visible that an assembly cannot show at all: a marker
+whose variant is in the reads at a share too low to call it present. One
+marker's share is noise at two or three reads, so what the criterion weighs is
+the share of the reads at **every** locus of a lineage, which a strain reaches
+at all of them and a sequencing error reaches at one. That share also says how
+much of the sample the population is, and grades the verdict.
+
+The verdict and the reasons behind it go in the summary's last two columns, and
+every sample that is not clonal is also warned about on screen. The signals,
+the thresholds and what each number means are in
+[Mixture columns](../output-files.md#mixture-columns).
+
 ### Markers that could be read neither way
 
 A marker with fewer than `--min-depth` reads across both alleles has not been

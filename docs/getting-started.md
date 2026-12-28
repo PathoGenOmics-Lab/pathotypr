@@ -106,7 +106,7 @@ Call the known lineage SNPs in an assembled genome. `--nested-classification` tu
       --excel
     ```
 
-This writes `sample_lineage.tsv` (one row per marker hit), `sample_lineage_summary.tsv` (one row per genome: `genome`, `lineage:count`, `major_lineage`, `undetermined`, `undetermined:count`) and `sample_lineage_undetermined.tsv` (the markers that could be read neither as present nor as absent). With `-i` each FASTA record counts as its own genome, and with `--excel` the matching `.xlsx` files are written as well.
+This writes `sample_lineage.tsv` (one row per marker hit), `sample_lineage_summary.tsv` (one row per genome: `genome`, `lineage:count`, `major_lineage`, `undetermined`, `undetermined:count`, `mixture`, `mixture_evidence`) and `sample_lineage_undetermined.tsv` (the markers that could be read neither as present nor as absent). With `-i` each FASTA record counts as its own genome, and with `--excel` the matching `.xlsx` files are written as well.
 
 !!! warning "With the resistance panel, read the undetermined count before calling a genome susceptible"
     A marker whose position the genome hides behind another change nearby is reported as undetermined rather than absent. A drug with no marker found but some undetermined has not been shown susceptible. See [Present, absent and undetermined](classify.md#present-absent-and-undetermined).
@@ -183,11 +183,11 @@ This writes `sample_prediction.tsv` (plus `sample_prediction.xlsx`) with one row
 | `alleles_found` | `ALT`, or `ALT,REF` when the reference allele was found as well |
 | `evidence` | `kmer`, or the anchor that read the allele when a nearby change hid the k-mer |
 
-The companion `sample_lineage_summary.tsv` collapses this to a single row: the genome, its **major lineage** call (with sub-lineage when `--nested-classification` is on), and how many markers could not be read. Those markers are listed one per row in `sample_lineage_undetermined.tsv`.
+The companion `sample_lineage_summary.tsv` collapses this to a single row: the genome, its **major lineage** call (with sub-lineage when `--nested-classification` is on), how many markers could not be read, and whether one lineage accounts for the markers that were read. Those markers are listed one per row in `sample_lineage_undetermined.tsv`, and the last two columns are explained in [Mixture columns](output-files.md#mixture-columns).
 
 ### `split-fastq` — mutations + summary
 
-`sample_genotype_<sample>_mutations.tsv` lists each called marker with its position, REF/ALT alleles, REF and ALT read counts, ALT fraction, and lineage. `sample_genotype_summary.tsv` gives one row per sample: the per-lineage marker counts, the final major-lineage call, and how many markers the reads could answer neither way. Those are listed one per row in `sample_genotype_<sample>_undetermined.tsv`, with the reason: `not_found` when nothing read the locus, `low_depth` when too few reads did, and the rest explained in [split-fastq](split-fastq.md#per-sample-undetermined-tsv). A marker nobody could read is not a marker that is absent, which matters most with a resistance panel.
+`sample_genotype_<sample>_mutations.tsv` lists each called marker with its position, REF/ALT alleles, REF and ALT read counts, ALT fraction, and lineage. `sample_genotype_summary.tsv` gives one row per sample: the per-lineage marker counts, the final major-lineage call, how many markers the reads could answer neither way, and whether one lineage accounts for the rest ([Mixture columns](output-files.md#mixture-columns)). Those are listed one per row in `sample_genotype_<sample>_undetermined.tsv`, with the reason: `not_found` when nothing read the locus, `low_depth` when too few reads did, and the rest explained in [split-fastq](split-fastq.md#per-sample-undetermined-tsv). A marker nobody could read is not a marker that is absent, which matters most with a resistance panel.
 
 ### `predict` — predictions TSV
 
