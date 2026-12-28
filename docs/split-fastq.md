@@ -298,7 +298,7 @@ reference the sample read with two alleles.
 | `ref_count` | Reads carrying the reference's own base. |
 | `alt_count` | Reads carrying another base. |
 | `minor_percent` | The share of the reads at that position held by whichever allele is in the minority. |
-| `counted` | Whether this locus counts towards the verdict: `no` for a minor allele under 25%, or for a depth over 1.25 times the sample's own median, which says the window is not the single copy the reference says it is. |
+| `counted` | Whether this locus counts towards the verdict: `no` when the depth is over 1.25 times the sample's own median, which says the window is not the single copy the reference says it is. |
 
 Every locus is listed, counted or not, because that is what makes the count in
 the summary checkable.
@@ -325,14 +325,27 @@ the answer from being noise:
 - A locus must be read at `--min-depth`, and **at most 1.25 times the sample's
   own median depth**. Above that it is two copies of its window rather than
   one, which is two alleles however pure the sample.
-- The minor allele must hold at least a quarter of the locus.
+- The minor allele must hold at least 5% of the locus, and 5 reads of it.
+
+A sample is called mixed when **250 or more** loci count. Measured on four
+mixtures made in vitro from two clinical isolates each, and on the pure strains
+they were made from: 352, 343, 1169 and 2812 loci against 138 and 142. The
+median share of the minor allele over those loci estimates how much of the
+sample the second strain is, measured at 26.9%, 30.6% and 26.3% on three 70/30
+mixtures and 7.1% on a 90/10 one.
 
 !!! warning "What this does and does not reach"
-    The quarter is a floor on the sensitivity as well: a strain under a
-    quarter of the sample is not found this way. It is also a count without
-    alignment, so it carries no mapping quality and masks no gene families by
-    name, which is what a tool built for this does. Read the number together
-    with the table, not on its own.
+    It says a sample holds two strains; it does not say what the second one
+    is. The mixtures it finds and the panel cannot are exactly those where no
+    marker tells the strains apart, so there is nothing left to name them
+    with.
+
+    It is also a count without alignment, so it carries no mapping quality and
+    masks no gene families by name, which is what a tool built for this does.
+    Six samples at 110-180 fold depth is a thin calibration: a shallower run
+    puts fewer than five reads of a minor strain on a locus and this scan
+    stops reaching it, and only the count is the test, so read it together
+    with the table rather than on its own.
 
 ### Run summary TSV
 

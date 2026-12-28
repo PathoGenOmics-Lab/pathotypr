@@ -1083,7 +1083,21 @@ pub fn run(args: SplitFastqArgs) -> AppResult<()> {
             Some(report) => (report.verdict().to_string(), report.evidence()),
             None => (String::new(), String::new()),
         };
+        // A sample the panel resolved to a lineage it cannot divide any
+        // further got the weakest answer this tool can give, and the only way
+        // past it is the scan the user did not ask for. Say so rather than
+        // leaving the column to be read as one strain.
         if let Some(report) = mixture.as_ref() {
+            if report.verdict() == crate::mixture::Verdict::Clonal
+                && report.whole_genome.is_none()
+                && report.reach.as_ref().is_some_and(|reach| reach.below == 0)
+            {
+                info!(
+                    "  {} resolved to {}, which the panel does not divide any further: two strains of it would read the same as one. --whole-genome-mixture looks for them outside the panel.",
+                    sample_name,
+                    report.reach.as_ref().map(|reach| reach.label.as_str()).unwrap_or("")
+                );
+            }
             if report.verdict() != crate::mixture::Verdict::Clonal {
                 warn!(
                     "  ⚠️ {} reads as {}: {}",

@@ -69,29 +69,30 @@ pub const MIN_BASE_QUALITY: u8 = 20;
 /// 70/30 mixture, which is the two copies showing.
 pub const MAX_DEPTH_FACTOR: f32 = 1.25;
 
-/// The minor allele has to hold this share before the locus is counted as two
-/// populations rather than a trace of one.
-///
-/// What is left of error and of reads from elsewhere piles up under a quarter;
-/// a strain at a third of the sample puts its loci at a third. The floor is
-/// also the limit: a strain under a quarter of the sample is not found this
-/// way, which the panel's own markers do reach when they can see it at all.
-pub const MIN_CLUSTER_PERCENT: f32 = 25.0;
-
 /// Loci needed before the two alleles are called a second strain rather than
 /// the noise of one.
 ///
-/// Measured on two 70/30 mixtures of strains of one sublineage and two pure
-/// strains, all sequenced on the same platform at a comparable depth
-/// (ERR221628, ERR221630, ERR221633, ERR221646): 199 and 222 loci against 28
-/// and 15. A hundred sits between them with room on both sides. Four samples
-/// is a thin calibration, and a different depth or platform is worth
-/// re-measuring on.
+/// Measured on four mixtures made in vitro from two clinical isolates each and
+/// the pure strains they were made from, all on one platform at a comparable
+/// depth: 352, 343, 1169 and 2812 loci against 138 and 142. Two hundred and
+/// fifty sits between them, closer to the pure strains than to the thinnest
+/// mixture on purpose, since calling a pure strain mixed is the worse mistake.
 ///
-/// The two mixtures hold 183 and 186 heterozygous sites by the count of the
-/// study that made them, found by aligning and calling variants, which is the
-/// same answer this reaches without doing either.
-pub const MIN_LOCI: usize = 100;
+/// The depth cap and the quality of the deciding base are what make this
+/// possible. Without them a pure strain reads 2607 loci, which no threshold
+/// separates from a mixture.
+///
+/// Only the count is the test. The lineage of the second strain is not: the
+/// mixtures this finds and the panel cannot are precisely those where no
+/// marker tells the two strains apart, so there is nothing to name them with.
+/// What it reports besides the count is the share the minor allele sits at,
+/// which estimates how much of the sample that strain is: measured at 26.9%,
+/// 30.6% and 26.3% on the three 70/30 mixtures and 7.1% on the 90/10 one.
+///
+/// Six samples is a thin calibration. A shallower run is worth re-measuring
+/// on, where a minor strain at a tenth of the sample puts fewer reads on a
+/// locus than [`MIN_MINOR_READS`] asks for and this scan stops reaching it.
+pub const MIN_LOCI: usize = 250;
 
 /// The reference's own k-mers, in both orientations, for every window it holds
 /// exactly once.
@@ -332,6 +333,14 @@ pub struct Heterozygosity {
     pub loci: usize,
     /// The middle of the minor allele's share across those loci, which
     /// estimates how much of the sample the second population is.
+    ///
+    /// It reads low when the two strains are far apart. A window holding two
+    /// of their differences inside its 31 bases matches neither the
+    /// reference's form nor a single substitution of it, so those reads are
+    /// lost and the minor allele looks thinner than it is: measured at 13.5%
+    /// on a 70/30 mixture of two lineages, against 26.9% and 30.6% on two
+    /// 70/30 mixtures within one sublineage, which is the case this scan is
+    /// here for. The count does not depend on it.
     pub median_percent: Option<f32>,
     /// The sample's own median depth over the loci it read, which is what the
     /// cap on a single-copy window is taken from.
@@ -419,7 +428,7 @@ pub fn summarise(counts: &AlleleCounts, min_depth: u32) -> (Heterozygosity, Vec<
         if minor < MIN_MINOR_PERCENT {
             continue;
         }
-        let counted = minor >= MIN_CLUSTER_PERCENT && (max_depth == 0 || depth <= max_depth);
+        let counted = max_depth == 0 || depth <= max_depth;
         if counted {
             shares.push(minor);
         }
@@ -552,6 +561,42 @@ mod tests {
     /// The same mixture, with the variant reads calling that base badly: the
     /// locus is then decided by nothing, which is what drowned a pure strain
     /// in two thousand loci before the quality of the deciding base counted.
+    /// A strain at a tenth of the sample is the case the panel reaches when a
+    /// marker tells the strains apart and this scan reaches when none does, so
+    /// a locus at a tenth has to count. It did not while loci under a quarter
+    /// were dropped, which is what hid the 90/10 mixture ERR221649 from this
+    /// scan while the panel saw it at 9.4%.
+    #[test]
+    fn a_locus_at_a_tenth_of_the_reads_is_counted() {
+        let k = 31;
+        let seq = reference(400);
+        let locus = 150;
+        let mut variant: Vec<u8> = seq.as_bytes().to_vec();
+        variant[locus] = if variant[locus] == b'A' { b'G' } else { b'A' };
+        let variant = String::from_utf8(variant).unwrap();
+        let dir = std::env::temp_dir().join(format!("pathotypr-het-tenth-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("tenth.fastq");
+        {
+            use std::io::Write;
+            let mut out = std::fs::File::create(&path).unwrap();
+            let quality = "I".repeat(seq.len());
+            for (n, sequence) in [(90, &seq), (10, &variant)] {
+                for i in 0..n {
+                    writeln!(out, "@r{}_{}\n{}\n+\n{}", n, i, sequence, quality).unwrap();
+                }
+            }
+        }
+        let index = index_reference(&seq, k);
+        let counts =
+            scan_fastq(&[path.to_string_lossy().into_owned()], &index, &None).unwrap();
+        let (found, loci) = summarise(&counts, 10);
+        std::fs::remove_dir_all(&dir).ok();
+        assert_eq!(found.loci, 1);
+        assert!((found.median_percent.unwrap() - 10.0).abs() < 0.001);
+        assert!(loci[0].counted, "a tenth is a population, not a trace");
+    }
+
     #[test]
     fn a_badly_called_middle_base_decides_nothing() {
         let k = 31;
