@@ -740,12 +740,14 @@ pub fn run(args: SplitFastqArgs) -> AppResult<()> {
             );
 
             let (ref_count, alt_count, evidence) = match call {
-                Call::Absent { reference, alternate } => {
+                Call::Absent { reference, alternate, other } => {
                     // Reads carrying the variant, too few of them to call the
                     // marker present, are either noise or a second population;
                     // several of them on one lineage tell the two apart.
                     let counts = mixture_evidence.entry(path.clone()).or_default();
-                    let depth = reference + alternate;
+                    // Every read that read the locus, which is the same
+                    // denominator the call itself used.
+                    let depth = reference + alternate + other;
                     let percent = if depth > 0 {
                         (alternate as f32 / depth as f32) * 100.0
                     } else {
@@ -1123,7 +1125,12 @@ enum Call {
     /// Reads carrying the variant under the share needed to call it present
     /// are what a second population in the sample looks like, so they are kept
     /// rather than dropped; see [`crate::mixture`].
-    Absent { reference: u32, alternate: u32 },
+    ///
+    /// All three counters travel, `other` included, because the share that
+    /// decided this call is over every read that read the locus. Leaving it
+    /// behind would report a variant on 20 of 23 reads as carried by every
+    /// read of the locus.
+    Absent { reference: u32, alternate: u32, other: u32 },
     /// Carrying it, with the counts behind the call and where they came from.
     Present { reference: u32, alternate: u32, evidence: &'static str },
     /// Not read, with the reason for the undetermined table.
@@ -1171,14 +1178,16 @@ fn call_marker(
         return if fraction >= min_alt_percent as f32 {
             Call::Present { reference, alternate, evidence: "kmer" }
         } else {
-            Call::Absent { reference, alternate }
+            // The k-mer index holds one counter per allele and nothing else,
+            // so every read it counted carried one of the two.
+            Call::Absent { reference, alternate, other: 0 }
         };
     }
 
     if kmers_can_settle
         && window_covers(read_windows, marker.pos, marker.pos + marker.ref_allele.len())
     {
-        return Call::Absent { reference, alternate };
+        return Call::Absent { reference, alternate, other: 0 };
     }
 
     let depth_reason = if !kmers_can_settle {
@@ -1224,7 +1233,11 @@ fn call_marker(
     if present {
         Call::Present { reference: chosen.reference, alternate: chosen.alternate, evidence }
     } else {
-        Call::Absent { reference: chosen.reference, alternate: chosen.alternate }
+        Call::Absent {
+            reference: chosen.reference,
+            alternate: chosen.alternate,
+            other: chosen.other,
+        }
     }
 }
 
@@ -1289,6 +1302,31 @@ mod tests {
 
     fn tally(reference: u32, alternate: u32) -> AnchorTally {
         AnchorTally { reference, alternate, other: 0 }
+    }
+
+    /// An absent call read from an anchor carries every read of the locus, so
+    /// the share that decided it can be worked out again downstream. The
+    /// mixture column reports that share, and over `reference + alternate`
+    /// alone a variant on 20 of 23 reads would read as carried by all of them.
+    #[test]
+    fn an_absent_anchor_call_carries_the_reads_that_found_neither_allele() {
+        let marker = marker_at(75, "G", "A");
+        let deep = AnchorTally { reference: 0, alternate: 20, other: 3 };
+        let call = call_marker(
+            &marker,
+            [0, 0],
+            &[],
+            Some(MarkerAnchors { readable: true, tally: &[deep, AnchorTally::default()] }),
+            5,
+            95,
+        );
+        let Call::Absent { reference, alternate, other } = call else {
+            panic!("20 of 23 reads is under the 95% needed to call it present");
+        };
+        assert_eq!((reference, alternate, other), (0, 20, 3));
+        let depth = reference + alternate + other;
+        let share = alternate as f32 / depth as f32 * 100.0;
+        assert!((share - 86.96).abs() < 0.01, "the share was {}", share);
     }
 
     /// A k-mer is exact, so when one matches at all it settles the marker and

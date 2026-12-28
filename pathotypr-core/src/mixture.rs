@@ -65,6 +65,11 @@ pub struct LabelEvidence {
 }
 
 impl LabelEvidence {
+    /// Every marker the panel defines for this label, however it was read.
+    pub fn panel_total(&self) -> usize {
+        self.readable() + self.undetermined
+    }
+
     /// Markers of this label the sample could answer for, either way.
     ///
     /// Undetermined markers are left out: counting them as absent would turn
@@ -126,11 +131,19 @@ pub struct Thresholds {
     /// The share of a label's readable markers that has to be present before
     /// the label is taken as a whole lineage rather than a piece of one.
     pub complete_support: f32,
+    /// And the share of the label's markers the sample has to have read at
+    /// all. A contig or a badly covered genome leaves most of a lineage's
+    /// markers unreadable, and two of the few that could be read are not a
+    /// whole lineage, however cleanly they agree. Without this floor the same
+    /// assembly reads as a mixture contig by contig and as a partial lineage
+    /// whole, because `classify` takes every sequence of a FASTA as a genome
+    /// of its own.
+    pub min_read_share: f32,
 }
 
 impl Default for Thresholds {
     fn default() -> Self {
-        Self { min_markers: 2, complete_support: 0.9 }
+        Self { min_markers: 2, complete_support: 0.9, min_read_share: 0.5 }
     }
 }
 
@@ -166,10 +179,10 @@ impl fmt::Display for Verdict {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Signal {
     /// A lineage off the called branch with its whole marker set present.
-    ConflictingLineage { label: String, present: usize, readable: usize },
+    ConflictingLineage { label: String, present: usize, readable: usize, unread: usize },
     /// A lineage off the called branch with a few of its markers present and
-    /// the rest read as reference.
-    PartialLineage { label: String, present: usize, readable: usize },
+    /// the rest read as reference, or too few of them read to say more.
+    PartialLineage { label: String, present: usize, readable: usize, unread: usize },
     /// A lineage whose markers carry the variant in the reads at a share under
     /// the one needed to call it present. Both strains of a mixture show this
     /// when neither reaches the threshold: the shares then say how the sample
@@ -211,11 +224,13 @@ impl Signal {
 impl fmt::Display for Signal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Signal::ConflictingLineage { label, present, readable } => {
-                write!(f, "conflicting_lineage={}({}/{})", label, present, readable)
+            Signal::ConflictingLineage { label, present, readable, unread } => {
+                write!(f, "conflicting_lineage={}({}/{}", label, present, readable)?;
+                write_unread(f, *unread)
             }
-            Signal::PartialLineage { label, present, readable } => {
-                write!(f, "partial_lineage={}({}/{})", label, present, readable)
+            Signal::PartialLineage { label, present, readable, unread } => {
+                write!(f, "partial_lineage={}({}/{}", label, present, readable)?;
+                write_unread(f, *unread)
             }
             Signal::SubThresholdAllele { label, markers, readable, percent } => {
                 write!(f, "subthreshold_allele={}({}/{}", label, markers, readable)?;
@@ -249,6 +264,16 @@ impl MixtureReport {
     }
 }
 
+/// Closes a signal's bracket, naming the markers of that label the sample
+/// could not read. They are no evidence either way, and leaving them silent
+/// would make a lineage read from two markers look like one read from forty.
+fn write_unread(f: &mut fmt::Formatter<'_>, unread: usize) -> fmt::Result {
+    if unread > 0 {
+        write!(f, ",{} unread", unread)?;
+    }
+    f.write_str(")")
+}
+
 /// Whether two lineage paths can both be true of one strain, which is to say
 /// one is the other or an ancestor of it.
 ///
@@ -280,6 +305,22 @@ pub fn assess(
 
     let mut labels: Vec<&String> = evidence.keys().collect();
     labels.sort();
+
+    // Labels of the called branch whose markers carry the variant under the
+    // threshold. On that branch the share alone cannot tell a second strain
+    // from noise: a marker read 15 times out of 16 sits just under a 95%
+    // threshold, and so does the major strain of a 94/6 mixture. What cannot
+    // come from noise is two of these labels contradicting each other, since
+    // the called lineage's own markers all lie on one path. Two sublineages
+    // of it, each at its own share, are two strains, and a minor strain of
+    // another lineage is caught on its own markers anyway, off the branch.
+    let contested: Vec<&String> = labels
+        .iter()
+        .copied()
+        .filter(|label| evidence[*label].subthreshold >= thresholds.min_markers)
+        .filter(|label| branch.as_deref().is_some_and(|branch| shares_branch(label, branch)))
+        .collect();
+
     let mut signals: Vec<Signal> = Vec::new();
 
     for label in labels {
@@ -302,23 +343,41 @@ pub fn assess(
                     absent: counts.absent,
                 });
             }
-            continue;
-        }
-
-        if counts.present >= thresholds.min_markers {
-            let complete =
-                counts.support().is_some_and(|share| share >= thresholds.complete_support);
+        } else if counts.present >= thresholds.min_markers {
+            // Enough of the label's markers read to say the lineage is whole
+            // rather than a handful of its markers. Two markers out of two
+            // read, with the other thirty-eight unreadable, say nothing about
+            // a whole lineage.
+            let read_enough = readable as f32
+                >= thresholds.min_read_share * counts.panel_total() as f32;
+            let complete = read_enough
+                && counts.support().is_some_and(|share| share >= thresholds.complete_support);
             signals.push(if complete {
                 Signal::ConflictingLineage {
                     label: label.clone(),
                     present: counts.present,
                     readable,
+                    unread: counts.undetermined,
                 }
             } else {
-                Signal::PartialLineage { label: label.clone(), present: counts.present, readable }
+                Signal::PartialLineage {
+                    label: label.clone(),
+                    present: counts.present,
+                    readable,
+                    unread: counts.undetermined,
+                }
             });
         }
-        if counts.subthreshold >= thresholds.min_markers {
+        // Reads carrying the variant under the calling threshold. Off the
+        // called branch they are a lineage that should not be there at all.
+        // On it, only a label another one contradicts counts: that is two
+        // strains of the same lineage, where every marker they share is
+        // called, the call stops at the lineage they have in common, and
+        // nothing else says why.
+        let on_branch = branch.as_deref().is_some_and(|branch| shares_branch(label, branch));
+        let worth_reporting = !on_branch
+            || contested.iter().any(|other| !shares_branch(label, other));
+        if counts.subthreshold >= thresholds.min_markers && worth_reporting {
             signals.push(Signal::SubThresholdAllele {
                 label: label.clone(),
                 markers: counts.subthreshold,
@@ -443,9 +502,11 @@ mod tests {
     }
 
     #[test]
-    fn unreadable_markers_are_not_absence() {
+    fn unreadable_markers_are_neither_absence_nor_a_whole_lineage() {
         // Three present and the rest unreadable is a badly covered genome, not
-        // a lineage with its markers missing.
+        // a lineage with its markers missing, so the three are not called
+        // absent. Nor are they a whole second lineage: too little of it was
+        // read to say that, and the column says how much went unread.
         let counts = evidence(&[
             ("L4", present(12, 0)),
             (
@@ -454,8 +515,81 @@ mod tests {
             ),
         ]);
         let report = assess(&counts, "L4", &Thresholds::default());
-        assert_eq!(report.verdict(), Verdict::Mixed, "three of three readable is a whole lineage");
-        assert_eq!(report.evidence(), "conflicting_lineage=L1;L1.1(3/3)");
+        assert_eq!(report.verdict(), Verdict::Possible);
+        assert_eq!(report.evidence(), "partial_lineage=L1;L1.1(3/3,17 unread)");
+    }
+
+    #[test]
+    fn two_strains_of_one_lineage_are_not_clonal() {
+        // Both strains are L4, so every marker they share is called and the
+        // lineage call stops at L4. What tells them apart are the markers of
+        // each sublineage, each at its own share of the reads, under the
+        // threshold. Reported against the called branch, this is the mixture
+        // the call itself can never show.
+        let counts = evidence(&[
+            ("L4", present(12, 0)),
+            (
+                "L4;L4.3",
+                LabelEvidence {
+                    subthreshold: 8,
+                    subthreshold_percent: vec![52.0; 8],
+                    ..Default::default()
+                },
+            ),
+            (
+                "L4;L4.1",
+                LabelEvidence {
+                    subthreshold: 7,
+                    subthreshold_percent: vec![48.0; 7],
+                    ..Default::default()
+                },
+            ),
+        ]);
+        let report = assess(&counts, "L4", &Thresholds::default());
+        assert_eq!(report.verdict(), Verdict::Mixed);
+        assert_eq!(
+            report.evidence(),
+            "subthreshold_allele=L4;L4.1(7/7,48.0%) subthreshold_allele=L4;L4.3(8/8,52.0%)"
+        );
+    }
+
+    #[test]
+    fn the_called_lineage_a_little_under_the_threshold_is_not_a_mixture() {
+        // Measured on reads with a 1% error rate: twelve of a lineage's own
+        // markers sat around 94% of the reads, under a 95% threshold, because
+        // at that depth a marker read 15 times out of 16 is just noise. These
+        // markers all lie on one path and contradict nothing, so they are no
+        // mixture by themselves.
+        let counts = evidence(&[(
+            "L7",
+            LabelEvidence {
+                present: 281,
+                subthreshold: 12,
+                subthreshold_percent: vec![93.8; 12],
+                ..Default::default()
+            },
+        )]);
+        let report = assess(&counts, "L7", &Thresholds::default());
+        assert_eq!(report.verdict(), Verdict::Clonal);
+        assert_eq!(report.evidence(), "");
+    }
+
+    #[test]
+    fn a_clonal_genome_read_in_pieces_is_not_a_mixture() {
+        // One contig of a draft assembly, where the markers of every other
+        // contig are unreadable. `classify` takes each sequence of a FASTA as
+        // a genome, so without the floor on how much was read this is where
+        // the warning would fire on every assembly.
+        let counts = evidence(&[
+            ("L4", LabelEvidence { present: 2, undetermined: 10, ..Default::default() }),
+            (
+                "L2;L2.2",
+                LabelEvidence { present: 2, undetermined: 38, ..Default::default() },
+            ),
+        ]);
+        let report = assess(&counts, "L4", &Thresholds::default());
+        assert_eq!(report.verdict(), Verdict::Possible);
+        assert_eq!(report.evidence(), "partial_lineage=L2;L2.2(2/2,38 unread)");
     }
 
     #[test]
