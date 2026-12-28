@@ -124,7 +124,6 @@ pub fn write_masked_fasta(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write as _;
 
     fn write_fasta(dir: &std::path::Path, name: &str, records: &[(&str, &str)]) -> String {
         let path = dir.join(name);
