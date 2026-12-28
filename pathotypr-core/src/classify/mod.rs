@@ -482,8 +482,10 @@ fn collect_marker_lines<'a>(
                     }
                 } else if kmer_alt {
                     // Both alleles turned up and nothing can say which copy
-                    // this locus is. Reporting it present would be a guess.
-                    "ambiguous_both_alleles"
+                    // this locus is. Reporting it present would be a guess,
+                    // and several of these on one lineage are what two strains
+                    // in one assembly look like; see `crate::mixture`.
+                    AMBIGUOUS_BOTH_ALLELES
                 } else if marker_index
                     .site_of(id)
                     .is_some_and(|site| site_read[site] && site_hit_counts[site] < entry.ref_copies)
@@ -957,6 +959,10 @@ fn update_summary_from_detail_line(
 /// How each lineage label of the panel was read, per genome.
 type MixtureMap = HashMap<String, HashMap<String, crate::mixture::LabelEvidence>>;
 
+/// The reason an undetermined row carries when the genome showed both alleles
+/// of a marker and no anchor could say which copy of the locus it read.
+const AMBIGUOUS_BOTH_ALLELES: &str = "ambiguous_both_alleles";
+
 /// Folds one detail row into the mixture evidence of its genome: the marker's
 /// variant was found, so its own exact lineage path has one marker present.
 ///
@@ -993,7 +999,17 @@ fn update_mixture_from_undetermined_line(mixture_map: &mut MixtureMap, line: &st
         Some(value) if !value.is_empty() => value,
         _ => return,
     };
-    genome_entry.entry(lineage_path.to_string()).or_default().undetermined += 1;
+    // The reason matters for one of them. A marker whose two alleles both
+    // turned up was read, twice, and nothing could say which copy of the locus
+    // either reading came from. Several of those on one lineage are the only
+    // thing an assembly of two strains leaves behind, so they are counted
+    // apart from the markers nothing read at all.
+    let both_alleles = fields.nth(2) == Some(AMBIGUOUS_BOTH_ALLELES);
+    let counts = genome_entry.entry(lineage_path.to_string()).or_default();
+    counts.undetermined += 1;
+    if both_alleles {
+        counts.both_alleles += 1;
+    }
 }
 
 /// How many markers the panel defines for each exact lineage path, counted
