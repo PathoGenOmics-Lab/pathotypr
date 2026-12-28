@@ -103,7 +103,8 @@ Available on every subcommand:
 3. If a GFF is supplied for a sample, each match is annotated with the overlapping gene and the resulting amino-acid change.
 4. Each marker ends up in one of four states (see [Present, absent and undetermined](#present-absent-and-undetermined)). Only markers whose ALT k-mer was found count towards the lineage call.
 5. Per genome, the observed markers are tallied per lineage and a `major_lineage` is called. With `--nested-classification`, multi-level marker columns are used to validate the hierarchical lineage path; without it, the most abundant lineage is reported directly.
-6. Results are streamed to a detailed per-marker TSV, a per-genome summary TSV and a TSV of the markers that could not be read (plus optional `.xlsx` and masked FASTA outputs).
+6. The same markers are read a second time, asking whether **one** lineage accounts for all of them, and the summary gains a verdict with the reasons behind it. See [Mixture columns](output-files.md#mixture-columns).
+7. Results are streamed to a detailed per-marker TSV, a per-genome summary TSV and a TSV of the markers that could not be read (plus optional `.xlsx` and masked FASTA outputs).
 
 ## Examples
 
@@ -349,7 +350,7 @@ Header: `genome	k-mer	k-merPOS	SNPgenome	SNPreference	REF	ALT	lineage	Gene	Gene_
 
 ### Summary TSV columns
 
-Header: `genome	lineage:count	major_lineage	undetermined	undetermined:count`
+Header: `genome	lineage:count	major_lineage	undetermined	undetermined:count	mixture	mixture_evidence`
 
 | Column | Description |
 |---|---|
@@ -358,6 +359,8 @@ Header: `genome	lineage:count	major_lineage	undetermined	undetermined:count`
 | `major_lineage` | The call for the genome: a lineage (respecting `--nested-classification`), or, when the panel is a WHO resistance catalogue, the resistance verdict. See [Resistance panels](#resistance-panels). |
 | `undetermined` | Number of markers that could be read neither way in this genome. |
 | `undetermined:count` | The same markers counted under the first level of their path: the drug for a resistance panel, the main lineage for a lineage panel. Empty when every marker was read. |
+| `mixture` | Whether one lineage accounts for every marker that was read: `clonal`, `possible_mixture` or `mixture`. Empty for a resistance catalogue, which is not a hierarchy, and for a genome where no marker was found. See [Mixture columns](output-files.md#mixture-columns). |
+| `mixture_evidence` | The reasons behind that verdict, each naming the lineage it is about, space separated. Empty when the genome reads as clonal. An assembly that kept both strains carries both alleles of the second lineage's markers, which is reported as `both_alleles` and also counted in `undetermined`. |
 
 ### Undetermined TSV columns
 

@@ -17,6 +17,7 @@ Query FASTA(s) ──→ Scan each genome for markers ────────�
                    Optional GFF ──→ Annotate variants ────────→ AA changes
                                                                 │
                                                           Lineage classification
+                                                          One lineage or more
                                                           Masked FASTA output
                                                           Summary TSV + Excel
 ```
@@ -139,10 +140,25 @@ Two modes:
 !!! note "Nested vs. simple"
     Nested classification is more robust for datasets with an uneven marker distribution across lineages.
 
-## Step 5: Output
+## Step 5: One lineage, or more than one
+
+The markers are read a second time, asking whether a single lineage accounts
+for all of them, and the summary gains a verdict with the reasons behind it.
+An assembly counts no reads, so the shares that give a mixture away in
+[`split-fastq`](marker-genotyping.md) are not available here. What an assembly
+does show is a consensus that carries the markers of two lineages at once, and
+a file that kept both strains: there both alleles of the second lineage's
+markers turn up and the scan can place neither, which it reports as unread
+rather than present. A handful of those is a duplicated region; a lineage's
+whole marker set is two strains.
+
+See [Mixture columns](../output-files.md#mixture-columns) for the signals, the
+thresholds and what each number means.
+
+## Step 6: Output
 
 ### Summary TSV (`{prefix}_summary.tsv`)
-Per genome, five columns: `genome`, `lineage:count` (marker tallies at **every** hierarchical level, each ancestor path prefix counted separately, space-separated), `major_lineage` (the final call), `undetermined` (how many markers could be read neither way) and `undetermined:count` (those markers per first level of their path).
+Per genome, seven columns: `genome`, `lineage:count` (marker tallies at **every** hierarchical level, each ancestor path prefix counted separately, space-separated), `major_lineage` (the final call), `undetermined` (how many markers could be read neither way), `undetermined:count` (those markers per first level of their path), `mixture` (whether one lineage accounts for every marker that was read) and `mixture_evidence` (the reasons behind that verdict). The last two are explained in [Mixture columns](../output-files.md#mixture-columns).
 
 ### Detailed TSV (`{prefix}.tsv`)
 One row per matched marker per genome, with columns: `genome`, `k-mer`, `k-merPOS`, `SNPgenome`, `SNPreference`, `REF`, `ALT`, `lineage`, `Gene`, `Gene_Start`, `Gene_End`, `AA_Pos`, `AA_Change`, `alleles_found` (`ALT`, or `ALT,REF` when both k-mers turned up and an anchor settled it) and `evidence` (`kmer`, or the anchor that read the allele).
@@ -170,6 +186,7 @@ Same data as the TSV outputs, with a frozen header row and an autofilter. No con
 | **Speed** | Slower (full genome scan) | Faster (Bloom filter pre-check) |
 | **Accuracy** | Higher (full alignment context) | May miss low-coverage markers |
 | **Parallelism** | Per-genome (rayon) | Per-read batch (rayon) |
+| **Mixed samples** | A consensus carrying two lineages, or both alleles of one lineage's markers | Also the read share of a lineage too small to call, down to about 1% at 150x |
 
 ## Complexity
 

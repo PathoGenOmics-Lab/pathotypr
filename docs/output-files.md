@@ -204,7 +204,7 @@ Marker-based variant calling on assemblies. Writes a detailed per-marker table, 
 
 ### Summary table — `<prefix>_summary.tsv`
 
-**Header:** `genome  lineage:count  major_lineage  undetermined  undetermined:count`
+**Header:** `genome  lineage:count  major_lineage  undetermined  undetermined:count  mixture  mixture_evidence`
 
 | Column | Description |
 |---|---|
@@ -213,6 +213,76 @@ Marker-based variant calling on assemblies. Writes a detailed per-marker table, 
 | `major_lineage` | Final call. For a lineage panel: with `--nested-classification` the deepest fully-supported path wins, otherwise the most abundant lineage. For a WHO resistance catalogue it is the resistance verdict instead, for example `Resistant: INH,RIF`. See [classify](classify.md#resistance-panels). |
 | `undetermined` | Number of markers that could be read neither way in this genome. |
 | `undetermined:count` | Those markers as `label:count` pairs under the **first level** of their path only (the drug for a resistance panel, the main lineage for a lineage panel), sorted like `lineage:count`. Empty when every marker was read. |
+| `mixture` | Whether one lineage accounts for every marker that was read: `clonal`, `possible_mixture` or `mixture`. See [Mixture columns](#mixture-columns). |
+| `mixture_evidence` | The reasons behind that verdict, or empty when the genome reads as clonal. See [Mixture columns](#mixture-columns). |
+
+### Mixture columns
+
+Both summaries, the one `classify` writes and the one `split-fastq` writes, end
+in the same two columns. They read the panel a second time, asking not which
+lineage won but whether **one** lineage can account for every marker that was
+read. A clonal sample carries every marker of its own lineage path and none of
+any other; two strains in one tube break that in ways a single lineage call
+cannot show.
+
+| `mixture` | Meaning |
+|---|---|
+| `clonal` | One lineage accounts for every marker that was read. |
+| `possible_mixture` | Markers no single lineage accounts for, but not enough of them, not consistent enough, or too small a share of the reads to call the sample mixed. A lineage carrying a few percent of the reads lands here: it is as often DNA from a sample sequenced alongside this one as a second strain. |
+| `mixture` | Two lineages, each with its own markers behind it. |
+| *empty* | Nothing to judge: a resistance catalogue, which is not a hierarchy, or a sample where no marker carried its variant at all. |
+
+`mixture_evidence` holds the reasons, space separated, each one naming the
+lineage it is about. The ratio in each is the one its verdict was decided on,
+so the numbers can be checked against the thresholds below.
+
+| Signal | Reads as |
+|---|---|
+| `conflicting_lineage=L4;L4.1(7/7)` | A lineage off the called branch with its whole marker set present: seven of the seven markers the sample came down on one side of. One strain cannot be both. |
+| `partial_lineage=L2(5/41,unread=3)` | A lineage with a few of its markers present and the rest read as the reference allele, or too few of them read at all to say more. Either a second strain whose remaining markers fell under the calling threshold, or a lineage that is not really there. |
+| `subthreshold_allele=L2;L2.2(4/10,20.2%)` | Four markers of that lineage whose variant is in the reads but under `--min-alt-percent`, out of the ten the sample could read either way, and that lineage carries 20.2% of the reads at **all** of its loci, which is how much of the sample that population is. One marker's share is noise at two or three reads; the share of a whole lineage is not, which is why the figure is summed over the lineage and is the one the verdict was graded on. `split-fastq` only: an assembly counts no reads. |
+| `both_alleles=L4;L4.9(6/6)` | Six markers of that lineage, of the six the panel defines for it, where the sample showed both alleles and nothing could place either reading. Two strains assembled into one file leave this on a whole lineage; a duplicated region leaves it on the markers at one position, which is why most of the set has to be affected before the sample is called mixed. These markers also count in `undetermined`, since the lineage call itself cannot use them. |
+| `incomplete_call=L4;L4.3(4 present,6 absent)` | The called lineage's own markers disagree, so part of what is in the tube is not of that lineage. |
+
+A whole second lineage lights up every label of its path, and only the deepest
+one is named. `unread=N` counts the markers of that lineage the sample could
+read neither way: they are no evidence either way, and without the count a
+lineage read from two markers would look like one read from forty.
+
+!!! note "The thresholds are part of the criterion"
+    They are not command-line options. A lineage needs **2 markers** before it
+    counts as evidence at all (one marker is homoplasy, a sequencing error or a
+    gap in the panel far more often than it is a second strain); **90%** of the
+    markers it decided present to count as whole rather than partial; and
+    **half** of its markers read at all before either verdict, which is also
+    what a `both_alleles` lineage needs before the sample is called mixed.
+
+    For reads under the calling threshold there are three figures. One marker
+    counts when **2 reads** carry its variant and they are **1%** of its locus.
+    The lineage counts when its variants are **1%** of the reads at all of its
+    loci, which is the figure that separates a population from an error:
+    measured on a real sample, the lineages it does not belong to collected
+    stray reads adding up to 0.01% to 0.05% of their loci, and 0.61% in the
+    worst case. And the verdict is `mixture` from **5%** and
+    `possible_mixture` below it, because a lineage at one or two percent is as
+    often DNA from a sample sequenced alongside this one as a second strain in
+    the patient.
+
+!!! note "The verdict does not depend on `--nested-classification`"
+    That flag chooses how `major_lineage` is written. The question these two
+    columns ask is about the deepest lineage the markers support, which is
+    resolved from the markers themselves, so the same sample gets the same
+    verdict with the flag and without it.
+
+What an assembly can and cannot show differs from what reads can. There are
+no read shares to divide, so `subthreshold_allele` never appears, and a
+mixture shows up in one of two ways instead. A mixture assembled into a single
+consensus, where each marker carries whichever allele won, lights up the
+markers of both lineages and is reported as a `conflicting_lineage`. A file
+that kept both strains carries both alleles of the second lineage's markers,
+which the scan cannot place and reports as unread; several of them on one
+lineage are a `both_alleles` signal, because a duplicated region affects the
+markers at one position and not a lineage's whole set.
 
 ### Undetermined table (`<prefix>_undetermined.tsv`)
 
@@ -262,11 +332,11 @@ writes:
 
 === "lineage_summary.tsv"
 
-    | genome | lineage:count | major_lineage | undetermined | undetermined:count |
-    |---|---|---|---|---|
-    | sample_A | L2:2 L2;L2.2:1 | L2 | 0 |   |
-    | sample_B | L4:3 L4;L4.9:2 | L4 | 0 |   |
-    | sample_C | L4:1 | L4 | 2 | L4:2 |
+    | genome | lineage:count | major_lineage | undetermined | undetermined:count | mixture | mixture_evidence |
+    |---|---|---|---|---|---|---|
+    | sample_A | L2:2 L2;L2.2:1 | L2 | 0 |   | clonal |   |
+    | sample_B | L4:3 L4;L4.9:2 | L4 | 0 |   | clonal |   |
+    | sample_C | L4:1 | L4 | 2 | L4:2 | clonal |   |
 
     Every marker also counts towards its ancestors, so `sample_B` has three L4
     markers, two of them L4.9, and by default the most abundant level wins:
@@ -305,11 +375,11 @@ writes:
 
 === "resistance_summary.tsv"
 
-    | genome | lineage:count | major_lineage | undetermined | undetermined:count |
-    |---|---|---|---|---|
-    | sample_A | RIF:1 | Resistant: RIF | 0 |   |
-    | sample_B | INH:1 RIF:1 | Resistant: INH | 0 |   |
-    | sample_C | RIF:1 | No resistance markers found | 0 |   |
+    | genome | lineage:count | major_lineage | undetermined | undetermined:count | mixture | mixture_evidence |
+    |---|---|---|---|---|---|---|
+    | sample_A | RIF:1 | Resistant: RIF | 0 |   |   |   |
+    | sample_B | INH:1 RIF:1 | Resistant: INH | 0 |   |   |   |
+    | sample_C | RIF:1 | No resistance markers found | 0 |   |   |   |
 
     `lineage:count` counts the markers found per drug, whatever their grade,
     and the call names only the drugs with a grade 1 or 2 marker. The RIF
@@ -355,8 +425,8 @@ panel.
 === "Summary"
 
     ```text
-    genome	lineage:count	major_lineage	undetermined	undetermined:count
-    NC_000962.3 Mycobacterium tuberculosis H37Rv, complete genome	L4:62 L4;L4.9:6	L4	0	
+    genome	lineage:count	major_lineage	undetermined	undetermined:count	mixture	mixture_evidence
+    NC_000962.3 Mycobacterium tuberculosis H37Rv, complete genome	L4:62 L4;L4.9:6	L4	0		clonal	
     ```
 
     By default the most abundant level wins, and every marker also counts
@@ -367,9 +437,9 @@ panel.
 === "Summary, resistance panel"
 
     ```text
-    genome	lineage:count	major_lineage	undetermined	undetermined:count
-    double_435	RIF:3	Resistant: RIF	23	RIF:23
-    h37rv		No resistance markers found	0	
+    genome	lineage:count	major_lineage	undetermined	undetermined:count	mixture	mixture_evidence
+    double_435	RIF:3	Resistant: RIF	23	RIF:23		
+    h37rv		No resistance markers found	0			
     ```
 
     With a resistance panel `lineage:count` counts the markers found per drug.
@@ -418,7 +488,7 @@ Only markers meeting `--min-depth` coverage **and** `--min-alt-percent` are writ
 | `alt_allele` | Alternate allele. |
 | `ref_count` | Reads reading the reference allele. |
 | `alt_count` | Reads reading the alternate allele. |
-| `alt_fraction` | ALT as a percentage of `ref_count + alt_count` (2 decimals, `0`–`100`). |
+| `alt_fraction` | ALT as a percentage of every read that read the locus (2 decimals, `0`–`100`), which is the share the call was made on. That is `ref_count + alt_count` for a marker its own k-mers settled, since the index counts one allele or the other and nothing else. For a marker read from its anchors the reads carrying neither allele read the locus too and count in the denominator, so a variant on 20 of 21 reads is 95.24 rather than 100. |
 | `lineage_path` | `;`-joined lineage path for the marker. |
 | `evidence` | `kmer` when the marker's own k-mer matched, or `left_anchor` / `right_anchor` / `both_anchors` when its locus was read by counting from one side because a nearby change hid both k-mers. The counts on that row are then the anchor's. |
 | `extra_annotations…` | Zero or more **additional tab-separated columns** copied verbatim from the marker's annotation fields — present only when the marker defines them. |
@@ -439,7 +509,7 @@ listed: it was answered. See
 
 ### Summary table — `<prefix>_summary.tsv`
 
-**Header:** `genome  lineage:count  major_lineage  undetermined  undetermined:count`
+**Header:** `genome  lineage:count  major_lineage  undetermined  undetermined:count  mixture  mixture_evidence`
 
 | Column | Description |
 |---|---|
@@ -448,6 +518,8 @@ listed: it was answered. See
 | `major_lineage` | Final lineage call (`--nested-classification` enables hierarchical path validation; otherwise most-abundant wins). With a WHO drug-resistance panel, the drugs with a grade 1 or 2 marker instead. |
 | `undetermined` | How many markers the reads could answer neither way. |
 | `undetermined:count` | Those markers as `label:count` pairs under the first level of their path. Empty when every marker was read. |
+| `mixture` | Whether one lineage accounts for every marker that was read: `clonal`, `possible_mixture` or `mixture`. Reads can show a second population the assembly path cannot; see [Mixture columns](#mixture-columns). |
+| `mixture_evidence` | The reasons behind that verdict, or empty when the sample reads as clonal. See [Mixture columns](#mixture-columns). |
 
 ### Example
 
@@ -478,11 +550,11 @@ writes a mutations table and an undetermined table per sample, and a summary:
 
 === "reads_summary.tsv"
 
-    | genome | lineage:count | major_lineage | undetermined | undetermined:count |
-    |---|---|---|---|---|
-    | sample_A | L2:2 L2;L2.2:1 | L2 | 0 |   |
-    | sample_B | L4:2 L4;L4.9:1 | L4 | 0 |   |
-    | sample_C | L4:1 | L4 | 1 | L4:1 |
+    | genome | lineage:count | major_lineage | undetermined | undetermined:count | mixture | mixture_evidence |
+    |---|---|---|---|---|---|---|
+    | sample_A | L2:2 L2;L2.2:1 | L2 | 0 |   | clonal |   |
+    | sample_B | L4:2 L4;L4.9:1 | L4 | 0 |   | clonal |   |
+    | sample_C | L4:1 | L4 | 1 | L4:1 | clonal |   |
 
     The same calls as `classify`, with one L4.9 marker fewer for `sample_B`
     and one undetermined marker fewer for `sample_C`: the deletion is not in
@@ -525,9 +597,9 @@ hides both of its k-mers, and the marker is read from its left anchor instead.
 === "Summary"
 
     ```text
-    genome	lineage:count	major_lineage	undetermined	undetermined:count
-    variant_and_neighbour	RIF:1	Resistant: RIF	87049	EMB:13401 OTHER:11171 RIF:9525 INH:9014 …
-    variant_only	RIF:1	Resistant: RIF	87059	EMB:13401 OTHER:11171 RIF:9535 INH:9014 …
+    genome	lineage:count	major_lineage	undetermined	undetermined:count	mixture	mixture_evidence
+    variant_and_neighbour	RIF:1	Resistant: RIF	87049	EMB:13401 OTHER:11171 RIF:9525 INH:9014 …		
+    variant_only	RIF:1	Resistant: RIF	87059	EMB:13401 OTHER:11171 RIF:9535 INH:9014 …		
     ```
 
 !!! warning "No indels in FASTQ mode"

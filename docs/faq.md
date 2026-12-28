@@ -156,6 +156,32 @@ Defaults and flags differ per command:
     !!! note
         [`train`](train.md) does not have `--excel` — its importance reports are written as TSV only.
 
+!!! question "How do I know whether a sample holds more than one strain?"
+    Read the last two columns of the summary, `mixture` and `mixture_evidence`.
+    Every run writes them, with no flag to set: the panel is read a second
+    time, asking whether one lineage accounts for every marker that was read.
+    The verdict is `clonal`, `possible_mixture` or `mixture`, and the evidence
+    names the lineages and the share of the reads behind each one. The run also
+    prints a warning line for every sample that is not clonal. See
+    [Mixture columns](output-files.md#mixture-columns) for the signals and the
+    thresholds.
+
+    What it can see, and what it cannot. From reads, a second strain is found
+    from about 1% of the sample at 150x, and the verdict says `mixture` from
+    5% and warns below it, because a lineage at one or two percent is as often
+    DNA from a sample sequenced alongside this one as a second strain. Deep
+    coverage matters more than anything else: at 60x a strain under 5% leaves
+    fewer than two reads at each of its markers and is not reported. From an
+    assembly there are no read shares to divide, so what shows is a consensus
+    carrying the markers of two lineages, or a file that kept both strains and
+    carries both alleles of one lineage's markers.
+
+    Two strains of the same sublineage have no marker between them in the
+    panel, so nothing can separate them, and a strain whose lineage the panel
+    does not cover leaves no marker to find. The columns also cannot tell a
+    mixed infection from cross-contamination in the laboratory: they measure
+    the mixture, not where it came from.
+
 ## Reference data
 
 !!! question "Where do the MTBC markers and the pre-trained model live?"

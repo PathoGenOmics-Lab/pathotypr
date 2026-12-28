@@ -32,6 +32,7 @@ note on macOS and Windows.
 - Real-time progress bars with cancellation support
 - Training summary card (accuracy, OOB, CV metrics, model size)
 - Genotyping views: resistance matrix, lineage composition, depth-vs-allele-fraction scatter
+- Mixed-sample verdict in the summary table, with the lineages and read shares behind it
 - Live CPU/RAM usage indicator
 - Light and dark themes
 - Excel export written alongside the TSV output
@@ -90,6 +91,12 @@ When a run finishes the results open below the form: a paginated, filterable tab
 the output TSV, and charts appropriate to the workflow — lineage composition, a
 resistance profile for a drug-resistance panel, or match scores. The console drawer
 keeps a timestamped log, and output paths in it are clickable.
+
+For `classify` and `split-fastq` the summary table ends in the `mixture` and
+`mixture_evidence` columns, which say whether one lineage accounts for every marker
+that was read and name the lineages behind the verdict; a sample that is not clonal is
+also warned about in the console. See
+[Mixture columns](output-files.md#mixture-columns).
 
 The files themselves are written exactly where the CLI would write them, with the same
 names, and an `.xlsx` copy alongside if you tick the Excel option.

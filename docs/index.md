@@ -55,6 +55,13 @@ ships with a native desktop GUI.
 
     Tabular results everywhere, with interactive visualizations in the GUI.
 
+-   :material-call-split:{ .lg .middle } &nbsp; **Mixed infections**
+
+    ---
+
+    Every run says whether one lineage accounts for the markers it read, and
+    names the lineages and read shares when it does not.
+
 </div>
 
 ## Quick start
