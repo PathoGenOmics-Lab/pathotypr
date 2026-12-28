@@ -38,6 +38,7 @@ pub mod errors;
 pub mod lineage;
 pub mod excel;
 pub mod fasta_io;
+pub mod mixture;
 pub mod model;
 pub mod paired_end;
 pub mod resistance;

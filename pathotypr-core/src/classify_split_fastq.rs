@@ -563,6 +563,10 @@ pub fn run(args: SplitFastqArgs) -> AppResult<()> {
         // This map will store counts for ALL levels defined by each found marker.
         let mut lineage_counts: HashMap<String, usize> = HashMap::new();
         let mut undetermined_counts: HashMap<String, usize> = HashMap::new();
+        // How each lineage label of the panel was read in this sample, kept
+        // per exact path so a label's present markers can be weighed against
+        // the markers the panel defines for that same label.
+        let mut mixture_evidence: HashMap<String, crate::mixture::LabelEvidence> = HashMap::new();
         let mut resistance: HashMap<String, crate::resistance::Verdict> = HashMap::new();
 
         let detail_headers = [
@@ -736,7 +740,32 @@ pub fn run(args: SplitFastqArgs) -> AppResult<()> {
             );
 
             let (ref_count, alt_count, evidence) = match call {
-                Call::Absent => continue,
+                Call::Absent { reference, alternate } => {
+                    // Reads carrying the variant, too few of them to call the
+                    // marker present, are either noise or a second population;
+                    // several of them on one lineage tell the two apart.
+                    let counts = mixture_evidence.entry(path.clone()).or_default();
+                    let depth = reference + alternate;
+                    let percent = if depth > 0 {
+                        (alternate as f32 / depth as f32) * 100.0
+                    } else {
+                        0.0
+                    };
+                    // Shallow loci are left out: a couple of reads carrying
+                    // the variant where the locus was barely read say nothing
+                    // about a population, and the same marker read deeply
+                    // enough would have been settled above.
+                    if depth >= args.min_depth
+                        && alternate >= crate::mixture::MIN_SUBTHRESHOLD_READS
+                        && percent >= crate::mixture::MIN_SUBTHRESHOLD_PERCENT
+                    {
+                        counts.subthreshold += 1;
+                        counts.subthreshold_percent.push(percent);
+                    } else {
+                        counts.absent += 1;
+                    }
+                    continue;
+                }
                 Call::Unread { reference, alternate, reason } => {
                     if let Err(e) = writeln!(
                         undetermined_writer,
@@ -757,6 +786,7 @@ pub fn run(args: SplitFastqArgs) -> AppResult<()> {
                     *undetermined_counts
                         .entry(path.split(';').next().unwrap_or("").to_string())
                         .or_default() += 1;
+                    mixture_evidence.entry(path.clone()).or_default().undetermined += 1;
                     let mut disable_undetermined_excel = false;
                     if let Some(writer) = undetermined_excel_writer.as_mut() {
                         let row = vec![
@@ -850,6 +880,7 @@ pub fn run(args: SplitFastqArgs) -> AppResult<()> {
             for lineage_prefix in &marker_lineage_prefixes[marker_id] {
                 *lineage_counts.entry(lineage_prefix.clone()).or_default() += 1;
             }
+            mixture_evidence.entry(path.clone()).or_default().present += 1;
             crate::resistance::fold_marker(&mut resistance, path);
         }
         if rescued > 0 {
@@ -949,9 +980,46 @@ pub fn run(args: SplitFastqArgs) -> AppResult<()> {
             );
         }
 
+        // Read the panel a second time, asking whether one lineage accounts
+        // for every marker that was read. A resistance catalogue has no
+        // hierarchy to ask that of, and a sample where no marker carries its
+        // variant at all, at any share, has nothing to judge. A mixture whose
+        // strains both sit under the calling threshold has no lineage call to
+        // go with the warning, which is exactly why it needs one.
+        let anything_to_judge = mixture_evidence
+            .values()
+            .any(|counts| counts.present > 0 || counts.subthreshold > 0);
+        let mixture = (!resistance_panel && anything_to_judge).then(|| {
+            crate::mixture::assess(
+                &mixture_evidence,
+                &major_lineage,
+                &crate::mixture::Thresholds::default(),
+            )
+        });
+        let (mixture_call, mixture_evidence_str) = match mixture.as_ref() {
+            Some(report) => (report.verdict().to_string(), report.evidence()),
+            None => (String::new(), String::new()),
+        };
+        if let Some(report) = mixture.as_ref() {
+            if report.verdict() != crate::mixture::Verdict::Clonal {
+                warn!(
+                    "  ⚠️ {} reads as {}: {}",
+                    sample_name,
+                    report.verdict(),
+                    report.evidence()
+                );
+            }
+        }
+
         let summary_line = format!(
-            "{}\t{}\t{}\t{}\t{}",
-            sample_name, list_str, major_lineage, undetermined_total, undetermined_str
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            sample_name,
+            list_str,
+            major_lineage,
+            undetermined_total,
+            undetermined_str,
+            mixture_call,
+            mixture_evidence_str
         );
         all_summary_lines.push(summary_line);
     }
@@ -973,7 +1041,7 @@ pub fn run(args: SplitFastqArgs) -> AppResult<()> {
     generated_outputs.push(summary_path.clone());
     if let Err(e) = writeln!(
         summary_writer,
-        "genome\tlineage:count\tmajor_lineage\tundetermined\tundetermined:count"
+        "genome\tlineage:count\tmajor_lineage\tundetermined\tundetermined:count\tmixture\tmixture_evidence"
     ) {
         drop(summary_writer);
         cleanup_generated_outputs(&generated_outputs);
@@ -986,6 +1054,8 @@ pub fn run(args: SplitFastqArgs) -> AppResult<()> {
         "major_lineage",
         "undetermined",
         "undetermined:count",
+        "mixture",
+        "mixture_evidence",
     ];
     let mut summary_excel_writer = if args.excel {
         match crate::common::ExcelStreamWriter::new(&summary_path, &summary_headers) {
@@ -1049,8 +1119,11 @@ pub fn run(args: SplitFastqArgs) -> AppResult<()> {
 
 /// What one marker turned out to be in one sample.
 enum Call {
-    /// Read, and not carrying the variant.
-    Absent,
+    /// Read, and not carrying the variant, with the counts behind the call.
+    /// Reads carrying the variant under the share needed to call it present
+    /// are what a second population in the sample looks like, so they are kept
+    /// rather than dropped; see [`crate::mixture`].
+    Absent { reference: u32, alternate: u32 },
     /// Carrying it, with the counts behind the call and where they came from.
     Present { reference: u32, alternate: u32, evidence: &'static str },
     /// Not read, with the reason for the undetermined table.
@@ -1098,14 +1171,14 @@ fn call_marker(
         return if fraction >= min_alt_percent as f32 {
             Call::Present { reference, alternate, evidence: "kmer" }
         } else {
-            Call::Absent
+            Call::Absent { reference, alternate }
         };
     }
 
     if kmers_can_settle
         && window_covers(read_windows, marker.pos, marker.pos + marker.ref_allele.len())
     {
-        return Call::Absent;
+        return Call::Absent { reference, alternate };
     }
 
     let depth_reason = if !kmers_can_settle {
@@ -1151,7 +1224,7 @@ fn call_marker(
     if present {
         Call::Present { reference: chosen.reference, alternate: chosen.alternate, evidence }
     } else {
-        Call::Absent
+        Call::Absent { reference: chosen.reference, alternate: chosen.alternate }
     }
 }
 
@@ -1231,7 +1304,7 @@ mod tests {
         ));
         // Enough reads, all on the reference: absent, and not reported at all.
         let call = call_marker(&marker, [20, 0], &[], Some(MarkerAnchors { readable: true, tally: &[tally(0, 20); 2] }), 5, 95);
-        assert!(matches!(call, Call::Absent), "the anchors must not overrule a read k-mer");
+        assert!(matches!(call, Call::Absent { .. }), "the anchors must not overrule a read k-mer");
     }
 
     /// Read through a neighbour's window: absent, without asking the anchors.
@@ -1240,7 +1313,7 @@ mod tests {
         let marker = marker_at(75, "G", "A");
         let windows = [(60usize, 100usize)];
         let call = call_marker(&marker, [0, 0], &windows, Some(MarkerAnchors { readable: true, tally: &[tally(0, 30); 2] }), 5, 95);
-        assert!(matches!(call, Call::Absent));
+        assert!(matches!(call, Call::Absent { .. }));
     }
 
     /// Without the anchor pass the depth is all there is to go on, and the
@@ -1285,7 +1358,7 @@ mod tests {
             5,
             95,
         );
-        assert!(matches!(call, Call::Absent));
+        assert!(matches!(call, Call::Absent { .. }));
         // Both anchors, agreeing. A read spanning the locus matches both, so
         // the deeper one answers and the counts are not added up.
         let call = call_marker(
