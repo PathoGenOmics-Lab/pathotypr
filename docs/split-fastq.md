@@ -101,6 +101,7 @@ The marker database is built once and cached in memory, then reused for every sa
 |---|---|---|---|
 | `--min-depth <N>` | `10` | no | Minimum read depth to call a variant at a marker position. |
 | `--min-alt-percent <N>` | `95` | no | Minimum alternate-allele frequency (percent) to call a variant. |
+| `--whole-genome-mixture` | off | no | Also look for mixed infection outside the marker panel, over every position of the reference. See [Mixture outside the panel](#mixture-outside-the-panel). |
 | `--nested-classification` | `false` | no | Enable hierarchical (nested) lineage calling. |
 | `-k, --kmer-size <N>` | `31` | no | Diagnostic k-mer size (1–31; odd values recommended so the variant base sits at the centre of the k-mer). |
 
@@ -286,6 +287,53 @@ the other nine are absent, not unread.
     susceptible. The summary carries the count so it is visible without opening
     the table.
 
+### Loci read with two alleles (`<prefix>_<sample>_two_allele_loci.tsv`)
+
+Written only with `--whole-genome-mixture`, one row per position of the
+reference the sample read with two alleles.
+
+| Column | Description |
+|---|---|
+| `position` | 1-based position in the reference. |
+| `ref_count` | Reads carrying the reference's own base. |
+| `alt_count` | Reads carrying another base. |
+| `minor_percent` | The share of the reads at that position held by whichever allele is in the minority. |
+| `counted` | Whether this locus counts towards the verdict: `no` for a minor allele under 25%, or for a depth over 1.25 times the sample's own median, which says the window is not the single copy the reference says it is. |
+
+Every locus is listed, counted or not, because that is what makes the count in
+the summary checkable.
+
+### Mixture outside the panel
+
+A panel of lineage markers finds a mixture only where the two strains carry
+different alleles at one of its markers. Two strains of the same sublineage
+differ nowhere in it, and then the summary says `single_lineage` with a
+`panel_reach` that shows how little chance there was. `--whole-genome-mixture`
+asks the same question of every position of the reference instead, at the cost
+of a second pass over the reads.
+
+It needs no alignment and no variant calling. A read carrying a variant in the
+middle of a window gives the reference's k-mer for that window with the middle
+base changed, so putting the middle base back finds the locus. Four things keep
+the answer from being noise:
+
+- Only windows the reference holds **once** are read. A window it holds twice
+  pools the reads of two loci, which is two alleles at one locus by
+  construction. This also keeps most of the pe/ppe families out.
+- The middle base, the one that decides the locus, must be called at Phred 20
+  or better.
+- A locus must be read at `--min-depth`, and **at most 1.25 times the sample's
+  own median depth**. Above that it is two copies of its window rather than
+  one, which is two alleles however pure the sample.
+- The minor allele must hold at least a quarter of the locus.
+
+!!! warning "What this does and does not reach"
+    The quarter is a floor on the sensitivity as well: a strain under a
+    quarter of the sample is not found this way. It is also a count without
+    alignment, so it carries no mapping quality and masks no gene families by
+    name, which is what a tool built for this does. Read the number together
+    with the table, not on its own.
+
 ### Run summary TSV
 
 `<prefix>_summary.tsv` — header and one row per sample.
@@ -301,7 +349,7 @@ genome	lineage:count	major_lineage	undetermined	undetermined:count	mixture	mixtu
 | `major_lineage` | The final major-lineage call for the sample. With a WHO drug-resistance panel, the drugs with a grade 1 or 2 marker instead: the catalogue's columns are a drug and a grade, not a hierarchy, so tallying them as lineage levels answers a question nobody asked. |
 | `undetermined` | How many markers the reads could answer neither way. |
 | `undetermined:count` | Those markers as `label:count` pairs under the first level of their path (the drug for a resistance panel, the main lineage for a lineage panel). Empty when every marker was read. |
-| `mixture` | Whether one lineage accounts for every marker that was read: `clonal`, `possible_mixture` or `mixture`. Empty for a resistance panel and for a sample where no marker carried its variant at all. See [Mixture columns](output-files.md#mixture-columns). |
+| `mixture` | Whether one lineage accounts for every marker that was read: `single_lineage`, `possible_mixture` or `mixture`. Empty for a resistance panel and for a sample where no marker carried its variant at all. See [Mixture columns](output-files.md#mixture-columns). |
 | `mixture_evidence` | The reasons behind that verdict, space separated. Reads let this name a lineage whose markers carry the variant under `--min-alt-percent`, with the share they sit at, which is the only thing that shows a mixture whose strains both sit under that threshold and therefore leave no lineage call at all. |
 
 ## See also

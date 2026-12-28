@@ -213,27 +213,27 @@ Marker-based variant calling on assemblies. Writes a detailed per-marker table, 
 | `major_lineage` | Final call. For a lineage panel: with `--nested-classification` the deepest fully-supported path wins, otherwise the most abundant lineage. For a WHO resistance catalogue it is the resistance verdict instead, for example `Resistant: INH,RIF`. See [classify](classify.md#resistance-panels). |
 | `undetermined` | Number of markers that could be read neither way in this genome. |
 | `undetermined:count` | Those markers as `label:count` pairs under the **first level** of their path only (the drug for a resistance panel, the main lineage for a lineage panel), sorted like `lineage:count`. Empty when every marker was read. |
-| `mixture` | Whether one lineage accounts for every marker that was read: `clonal`, `possible_mixture` or `mixture`. See [Mixture columns](#mixture-columns). |
-| `mixture_evidence` | The reasons behind that verdict, or empty when the genome reads as clonal. See [Mixture columns](#mixture-columns). |
+| `mixture` | Whether one lineage accounts for every marker that was read: `single_lineage`, `possible_mixture` or `mixture`. See [Mixture columns](#mixture-columns). |
+| `mixture_evidence` | The reasons behind that verdict, or how far the panel could look when it found nothing. See [Mixture columns](#mixture-columns). |
 
 ### Mixture columns
 
 Both summaries, the one `classify` writes and the one `split-fastq` writes, end
 in the same two columns. They read the panel a second time, asking not which
 lineage won but whether **one** lineage can account for every marker that was
-read. A clonal sample carries every marker of its own lineage path and none of
-any other; two strains in one tube break that in ways a single lineage call
-cannot show.
+read. A sample of one strain carries every marker of its own lineage path and
+none of any other; two strains in one tube break that in ways a single lineage
+call cannot show.
 
 | `mixture` | Meaning |
 |---|---|
-| `clonal` | One lineage accounts for every marker that was read. |
+| `single_lineage` | One lineage accounts for every marker that was read. Not the same as one strain: see [What the panel could not see](#what-the-panel-could-not-see). |
 | `possible_mixture` | Markers no single lineage accounts for, but not enough of them, or not consistent enough, to call the sample mixed. |
 | `mixture` | Two lineages, each with its own markers behind it. |
 | *empty* | Nothing to judge: a resistance catalogue, which is not a hierarchy, or a sample where no marker carried its variant at all. |
 
 `mixture_evidence` holds the reasons, space separated, each one naming the
-lineage it is about. The ratio in each is the one its verdict was decided on,
+lineage it is about, and when there are none, how far the panel could look. The ratio in each is the one its verdict was decided on,
 so the numbers can be checked against the thresholds below.
 
 | Signal | Reads as |
@@ -242,6 +242,8 @@ so the numbers can be checked against the thresholds below.
 | `partial_lineage=L2(5/41,unread=3)` | A lineage with a few of its markers present and the rest read as the reference allele, or too few of them read at all to say more. Either a second strain whose remaining markers fell under the calling threshold, or a lineage that is not really there. |
 | `subthreshold_allele=L2;L2.2(4/10,20.2%)` | Four markers of that lineage whose variant is in the reads but under `--min-alt-percent`, out of the ten the sample could read either way, sitting at a median 20.2% of the reads at their locus. That share is the order of magnitude of how much of the sample that population is, not a measurement of it. `split-fastq` only: an assembly has no depth to read a second population from. |
 | `incomplete_call=L4;L4.3(4 present,6 absent)` | The called lineage's own markers disagree, so part of what is in the tube is not of that lineage. |
+| `panel_reach=L2;L2.2;L2.2.1(below=8,read=8)` | No signal at all, and this is the reach of that answer: below the lineage the sample resolved to, the panel defines eight markers and the sample read all eight. `below=0` says the panel bottoms out there and two strains of that lineage could not have been seen. |
+| `two_allele_loci=199(examined=4247957,depth=130,31.5%)` | From `--whole-genome-mixture`, outside the panel: 199 positions of the reference hold two populations, out of 4,247,957 read deeply enough to have an opinion, at a median depth of 130, the minor allele holding a median 31.5% of its reads. Measured on a 70/30 mixture of two strains of one sublineage, which the panel cannot see at all. A hundred such loci is what it takes to call a mixture; two pure strains measured the same way gave 28 and 15. See [split-fastq](split-fastq.md#mixture-outside-the-panel) for what is counted. |
 
 A whole second lineage lights up every label of its path, and only the deepest
 one is named. `unread=N` counts the markers of that lineage the sample could
@@ -262,6 +264,26 @@ lineage read from two markers would look like one read from forty.
     columns ask is about the deepest lineage the markers support, which is
     resolved from the markers themselves, so the same sample gets the same
     verdict with the flag and without it.
+
+#### What the panel could not see
+
+A panel of lineage markers finds a mixture only where the two strains carry
+different alleles **at one of its markers**, which means belonging to different
+groups of the panel. Two strains of the same sublineage differ nowhere in it.
+Measured on a 70/30 mixture of two Beijing strains made in vitro (ERR221628):
+it calls the same 55 markers as either strain alone, the same 55 even with
+`--min-alt-percent 20`, and the panel's 4962 markers cover 0.112% of the
+genome, so of the ~185 positions where those two strains differ it would be
+expected to hold 0.21 of them. There is nothing to find, which is why the
+verdict reads `single_lineage` rather than `clonal`, and why `panel_reach`
+says how much chance there was.
+
+`--whole-genome-mixture` (`split-fastq` only) answers the same question without
+the panel, over every position of the reference, and adds `two_allele_loci` to
+the column. It costs a second pass over the reads. Only windows the reference
+holds **once** are read, which keeps repeats and most of the pe/ppe families
+out; a locus needs `--min-depth` reads and the minor allele needs 5 reads and
+5% of them. See [split-fastq](split-fastq.md).
 
 What an assembly can and cannot show differs from what reads can. A contig
 holding both alleles of a marker is a duplicated region, or a k-mer from
@@ -320,9 +342,9 @@ writes:
 
     | genome | lineage:count | major_lineage | undetermined | undetermined:count | mixture | mixture_evidence |
     |---|---|---|---|---|---|---|
-    | sample_A | L2:2 L2;L2.2:1 | L2 | 0 |   | clonal |   |
-    | sample_B | L4:3 L4;L4.9:2 | L4 | 0 |   | clonal |   |
-    | sample_C | L4:1 | L4 | 2 | L4:2 | clonal |   |
+    | sample_A | L2:2 L2;L2.2:1 | L2 | 0 |   | single_lineage | panel_reach=L2(below=1,read=1) |
+    | sample_B | L4:3 L4;L4.9:2 | L4 | 0 |   | single_lineage | panel_reach=L4;L4.9(below=0) |
+    | sample_C | L4:1 | L4 | 2 | L4:2 | single_lineage | panel_reach=L4(below=2,read=0) |
 
     Every marker also counts towards its ancestors, so `sample_B` has three L4
     markers, two of them L4.9, and by default the most abundant level wins:
@@ -412,7 +434,7 @@ panel.
 
     ```text
     genome	lineage:count	major_lineage	undetermined	undetermined:count	mixture	mixture_evidence
-    NC_000962.3 Mycobacterium tuberculosis H37Rv, complete genome	L4:62 L4;L4.9:6	L4	0		clonal	
+    NC_000962.3 Mycobacterium tuberculosis H37Rv, complete genome	L4:62 L4;L4.9:6	L4	0		single_lineage	panel_reach=L4;L4.9(below=4,read=4)
     ```
 
     By default the most abundant level wins, and every marker also counts
@@ -504,8 +526,8 @@ listed: it was answered. See
 | `major_lineage` | Final lineage call (`--nested-classification` enables hierarchical path validation; otherwise most-abundant wins). With a WHO drug-resistance panel, the drugs with a grade 1 or 2 marker instead. |
 | `undetermined` | How many markers the reads could answer neither way. |
 | `undetermined:count` | Those markers as `label:count` pairs under the first level of their path. Empty when every marker was read. |
-| `mixture` | Whether one lineage accounts for every marker that was read: `clonal`, `possible_mixture` or `mixture`. Reads can show a second population the assembly path cannot; see [Mixture columns](#mixture-columns). |
-| `mixture_evidence` | The reasons behind that verdict, or empty when the sample reads as clonal. See [Mixture columns](#mixture-columns). |
+| `mixture` | Whether one lineage accounts for every marker that was read: `single_lineage`, `possible_mixture` or `mixture`. Reads can show a second population the assembly path cannot; see [Mixture columns](#mixture-columns). |
+| `mixture_evidence` | The reasons behind that verdict, or how far the panel could look when it found nothing. See [Mixture columns](#mixture-columns). |
 
 ### Example
 
@@ -538,9 +560,9 @@ writes a mutations table and an undetermined table per sample, and a summary:
 
     | genome | lineage:count | major_lineage | undetermined | undetermined:count | mixture | mixture_evidence |
     |---|---|---|---|---|---|---|
-    | sample_A | L2:2 L2;L2.2:1 | L2 | 0 |   | clonal |   |
-    | sample_B | L4:2 L4;L4.9:1 | L4 | 0 |   | clonal |   |
-    | sample_C | L4:1 | L4 | 1 | L4:1 | clonal |   |
+    | sample_A | L2:2 L2;L2.2:1 | L2 | 0 |   | single_lineage | panel_reach=L2(below=1,read=1) |
+    | sample_B | L4:2 L4;L4.9:1 | L4 | 0 |   | single_lineage | panel_reach=L4(below=1,read=1) |
+    | sample_C | L4:1 | L4 | 1 | L4:1 | single_lineage | panel_reach=L4(below=1,read=0) |
 
     The same calls as `classify`, with one L4.9 marker fewer for `sample_B`
     and one undetermined marker fewer for `sample_C`: the deletion is not in

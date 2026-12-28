@@ -27,6 +27,7 @@ use std::io::Write;
 #[allow(dead_code)] mod errors;
 #[allow(dead_code)] mod excel;
 #[allow(dead_code)] mod fasta_io;
+#[allow(dead_code)] mod heterozygosity;
 #[allow(dead_code)] mod lineage;
 #[allow(dead_code, unused_imports)] mod r#match;
 #[allow(dead_code)] mod mixture;

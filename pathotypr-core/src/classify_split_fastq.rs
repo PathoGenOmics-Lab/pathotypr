@@ -85,6 +85,14 @@ pub struct SplitFastqArgs {
     #[arg(short = 'k', long, default_value_t = split_kmer::DEFAULT_MARKER_KMER_LEN)]
     pub kmer_size: usize,
 
+    /// Also look for mixed infection outside the marker panel, over every
+    /// position of the reference. A panel only sees two strains that differ
+    /// at one of its markers, so two strains of one sublineage are invisible
+    /// to it; this reads the whole genome instead, at the cost of a second
+    /// pass over the reads. See `crate::heterozygosity`.
+    #[arg(long)]
+    pub whole_genome_mixture: bool,
+
     /// Also generate Excel (.xlsx) files alongside TSV outputs.
     #[arg(long, default_value = "false")]
     pub excel: bool,
@@ -472,6 +480,23 @@ pub fn run(args: SplitFastqArgs) -> AppResult<()> {
     ordered_samples.sort_by(|(a, _), (b, _)| a.cmp(b));
 
     let mut used_output_names: HashMap<String, usize> = HashMap::new();
+
+    // One pass over the reference, shared by every sample. Only when asked:
+    // it indexes every window the reference holds once, which the marker
+    // panel does not need.
+    let genome_kmers = if args.whole_genome_mixture && !resistance_panel {
+        info!("▶ Indexing every unique window of the reference...");
+        let reference = crate::classify::get_ref(&args.reference)?;
+        let index = crate::heterozygosity::index_reference(&reference, kmer_len);
+        info!(
+            "  {} of {} windows of the reference are unique and can be read either way.",
+            index.unique_windows(),
+            index.reference_len()
+        );
+        Some(index)
+    } else {
+        None
+    };
 
     for (sample_name, fastq_paths) in ordered_samples {
         check_cancelled_with_cleanup(&args.cancel_token, &generated_outputs)?;
@@ -1004,9 +1029,56 @@ pub fn run(args: SplitFastqArgs) -> AppResult<()> {
         let anything_to_judge = mixture_evidence.values().any(|counts| {
             counts.present > 0 || counts.subthreshold >= mixture_thresholds.min_markers
         });
-        let mixture = (!resistance_panel && anything_to_judge).then(|| {
-            crate::mixture::assess(&mixture_evidence, &major_lineage, &mixture_thresholds)
-        });
+        let whole_genome = match genome_kmers.as_ref() {
+            Some(index) => {
+                let counts =
+                    crate::heterozygosity::scan_fastq(&fastq_paths, index, &args.cancel_token)?;
+                let (found, loci) = crate::heterozygosity::summarise(&counts, args.min_depth);
+                // The loci themselves, because the count alone cannot be
+                // checked: only the shares tell a second strain from what is
+                // left of error and of reads from elsewhere.
+                let loci_path =
+                    format!("{}_{}_two_allele_loci.tsv", args.output_prefix, safe_output_name);
+                let mut writer = BufWriter::new(fs::File::create(&loci_path).map_err(AppError::Io)?);
+                writeln!(writer, "position\tref_count\talt_count\tminor_percent\tcounted")
+                    .map_err(AppError::Io)?;
+                for locus in &loci {
+                    writeln!(
+                        writer,
+                        "{}\t{}\t{}\t{:.2}\t{}",
+                        locus.position + 1,
+                        locus.reference,
+                        locus.alternate,
+                        locus.percent,
+                        if locus.counted { "yes" } else { "no" }
+                    )
+                    .map_err(AppError::Io)?;
+                }
+                writer.flush().map_err(AppError::Io)?;
+                drop(writer);
+                generated_outputs.push(loci_path.clone());
+                info!(
+                    "  {} of the {} loci read with two alleles count as a second population; all of them are listed in {}",
+                    found.loci,
+                    loci.len(),
+                    &loci_path
+                );
+                Some(found)
+            }
+            None => None,
+        };
+        // With the whole genome read there is always something to judge, even
+        // when the panel found nothing at all.
+        let mixture = (!resistance_panel && (anything_to_judge || whole_genome.is_some()))
+            .then(|| {
+                let mut report = crate::mixture::assess(
+                    &mixture_evidence,
+                    &major_lineage,
+                    &mixture_thresholds,
+                );
+                report.whole_genome = whole_genome;
+                report
+            });
         let (mixture_call, mixture_evidence_str) = match mixture.as_ref() {
             Some(report) => (report.verdict().to_string(), report.evidence()),
             None => (String::new(), String::new()),

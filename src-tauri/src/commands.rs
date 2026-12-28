@@ -446,6 +446,11 @@ pub async fn run_split_fastq(
             nested_classification: params.nested_classification.unwrap_or(false),
             no_anchor_rescue: params.no_anchor_rescue.unwrap_or(false),
             kmer_size: params.kmer_size.unwrap_or(pathotypr_core::split_kmer::DEFAULT_MARKER_KMER_LEN),
+            // The desktop app does not offer the whole-genome scan: it costs
+            // a second pass over the reads and answers a question the panel
+            // cannot, which belongs in the command line until the interface
+            // has somewhere to put it.
+            whole_genome_mixture: false,
             excel: params.excel.unwrap_or(true),
             cancel_token: Some(cancel_token.clone()),
         };

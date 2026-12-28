@@ -359,8 +359,8 @@ Header: `genome	lineage:count	major_lineage	undetermined	undetermined:count	mixt
 | `major_lineage` | The call for the genome: a lineage (respecting `--nested-classification`), or, when the panel is a WHO resistance catalogue, the resistance verdict. See [Resistance panels](#resistance-panels). |
 | `undetermined` | Number of markers that could be read neither way in this genome. |
 | `undetermined:count` | The same markers counted under the first level of their path: the drug for a resistance panel, the main lineage for a lineage panel. Empty when every marker was read. |
-| `mixture` | Whether one lineage accounts for every marker that was read: `clonal`, `possible_mixture` or `mixture`. Empty for a resistance catalogue, which is not a hierarchy, and for a genome where no marker was found. See [Mixture columns](output-files.md#mixture-columns). |
-| `mixture_evidence` | The reasons behind that verdict, each naming the lineage it is about, space separated. Empty when the genome reads as clonal. |
+| `mixture` | Whether one lineage accounts for every marker that was read: `single_lineage`, `possible_mixture` or `mixture`. Empty for a resistance catalogue, which is not a hierarchy, and for a genome where no marker was found. See [Mixture columns](output-files.md#mixture-columns). |
+| `mixture_evidence` | The reasons behind that verdict, each naming the lineage it is about, space separated. When there is no signal it says how far the panel could look. |
 
 ### Undetermined TSV columns
 
