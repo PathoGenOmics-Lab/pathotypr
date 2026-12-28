@@ -142,7 +142,7 @@ Two modes:
 ## Step 5: Output
 
 ### Summary TSV (`{prefix}_summary.tsv`)
-Per genome, five columns: `genome`, `lineage:count` (marker tallies at **every** hierarchical level, each ancestor path prefix counted separately, space-separated), `major_lineage` (the final call), `undetermined` (how many markers could be read neither way) and `undetermined:count` (those markers per first level of their path).
+Per genome, seven columns: `genome`, `lineage:count` (marker tallies at **every** hierarchical level, each ancestor path prefix counted separately, space-separated), `major_lineage` (the final call), `undetermined` (how many markers could be read neither way), `undetermined:count` (those markers per first level of their path), `mixture` (whether one lineage accounts for every marker that was read) and `mixture_evidence` (the reasons behind that verdict). The last two are explained in [Mixture columns](../output-files.md#mixture-columns).
 
 ### Detailed TSV (`{prefix}.tsv`)
 One row per matched marker per genome, with columns: `genome`, `k-mer`, `k-merPOS`, `SNPgenome`, `SNPreference`, `REF`, `ALT`, `lineage`, `Gene`, `Gene_Start`, `Gene_End`, `AA_Pos`, `AA_Change`, `alleles_found` (`ALT`, or `ALT,REF` when both k-mers turned up and an anchor settled it) and `evidence` (`kmer`, or the anchor that read the allele).

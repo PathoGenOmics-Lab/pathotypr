@@ -76,7 +76,8 @@ The marker database is built once and cached in memory, then reused for every sa
 3. **Scan** each sample's FASTQ reads in a streaming, constant-memory pass, counting REF vs. ALT k-mer hits per marker.
 4. **Call** a variant at a marker when total depth ≥ `--min-depth` and the ALT fraction ≥ `--min-alt-percent`.
 5. **Classify** the called markers into a lineage, optionally validating the hierarchical path when `--nested-classification` is set.
-6. **Write** a per-sample mutations TSV, then a single run-wide summary TSV (plus `.xlsx` if `--excel`).
+6. **Judge** whether one lineage accounts for every marker that was read, reads carrying a variant under the calling threshold included, since those are what a second population in the sample looks like. See [Mixture columns](output-files.md#mixture-columns).
+7. **Write** a per-sample mutations TSV, then a single run-wide summary TSV (plus `.xlsx` if `--excel`).
 
 !!! tip "Paired-end and multi-chunk samples"
     Paired files are auto-detected from their names (`_1/_2`, `_R1/_R2`). Use `--paired` to force sequential pairing, or `--no-auto-paired` to treat every file as single-end. When a sample lists several R1/R2 files (e.g. multiple lanes), **all** of them are scanned together into one result.
@@ -242,7 +243,7 @@ All files are prefixed with `--output-prefix` (default `split`). Sample names ar
 | `alt_allele` | Alternate allele. |
 | `ref_count` | k-mer hits supporting the reference allele. |
 | `alt_count` | k-mer hits supporting the alternate allele. |
-| `alt_fraction` | ALT percentage, `alt_count / (ref_count + alt_count) × 100`, to 2 decimals. |
+| `alt_fraction` | ALT percentage over every read that read the locus, to 2 decimals, which is the share `--min-alt-percent` was tested against. For a marker its own k-mers settled that is `alt_count / (ref_count + alt_count) × 100`, because the index counts one allele or the other and nothing else. For one read from its anchors it also divides by the reads that carried neither allele, so a variant on 20 of 21 reads reads as 95.24 and not as 100. |
 | `lineage_path` | Full lineage path for the marker (levels joined by `;`). |
 | `evidence` | What the call rests on: `kmer` when the marker's own k-mer matched, or `left_anchor`, `right_anchor` or `both_anchors` when its locus was read by counting from one side. |
 | `extra_annotations…` | Optional trailing column(s): any extra marker annotations, only present when the marker defines them. |
@@ -290,7 +291,7 @@ the other nine are absent, not unread.
 `<prefix>_summary.tsv` — header and one row per sample.
 
 ```tsv
-genome	lineage:count	major_lineage	undetermined	undetermined:count
+genome	lineage:count	major_lineage	undetermined	undetermined:count	mixture	mixture_evidence
 ```
 
 | Column | Description |
@@ -300,6 +301,8 @@ genome	lineage:count	major_lineage	undetermined	undetermined:count
 | `major_lineage` | The final major-lineage call for the sample. With a WHO drug-resistance panel, the drugs with a grade 1 or 2 marker instead: the catalogue's columns are a drug and a grade, not a hierarchy, so tallying them as lineage levels answers a question nobody asked. |
 | `undetermined` | How many markers the reads could answer neither way. |
 | `undetermined:count` | Those markers as `label:count` pairs under the first level of their path (the drug for a resistance panel, the main lineage for a lineage panel). Empty when every marker was read. |
+| `mixture` | Whether one lineage accounts for every marker that was read: `clonal`, `possible_mixture` or `mixture`. Empty for a resistance panel and for a sample where no marker carried its variant at all. See [Mixture columns](output-files.md#mixture-columns). |
+| `mixture_evidence` | The reasons behind that verdict, space separated. Reads let this name a lineage whose markers carry the variant under `--min-alt-percent`, with the share they sit at, which is the only thing that shows a mixture whose strains both sit under that threshold and therefore leave no lineage call at all. |
 
 ## See also
 
