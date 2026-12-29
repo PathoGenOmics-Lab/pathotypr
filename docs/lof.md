@@ -38,9 +38,18 @@ pathotypr lof -r reference.fasta -g lof_genes.tsv -l samples.tsv -o run1
 | `-l`, `--input-list` | | TSV of `sample_name<TAB>fasta_path` |
 | `-i`, `--input-files` | | FASTA files, gzipped or not |
 | `-o`, `--output-prefix` | required | writes `<prefix>_lof.tsv` and `<prefix>_lof_segments.tsv` |
-| `--kmer-size` | 21 | anchor length |
+| `--kmer-size` | 21 | anchor length, 11 to 32 |
 | `--step` | 30 | bases between consecutive anchors inside a gene |
 | `--min-read` | 0.5 | fraction of a gene's anchors that must be read before the distance is believed |
+| `-t`, `--threads` | all cores | genomes read in parallel |
+
+!!! tip "Scale"
+    A gene table can hold every coding sequence of a genome rather than a handful, and the
+    run can be thousands of assemblies. Both are handled: the whole table of 4,018 coding
+    sequences of *M. tuberculosis* against 600 assemblies, 2.4 million rows of output,
+    takes a few seconds. Anchors are two-bit codes looked up through a bitset, each genome
+    is read on its own thread, and genomes are read in batches so a large run does not
+    hold all of them in memory at once.
 
 ## The gene table
 
@@ -82,6 +91,11 @@ anchors saw no change there is nothing left to stand on, and the row says `confl
 
 Several flanking candidates are kept per side, including anchors just inside the gene,
 because one substitution beside a gene would otherwise leave it unreadable.
+
+An anchor that occurs more than once in the reference is dropped, since it cannot say
+which copy was read. So is one that is its own reverse complement, which can be found but
+not placed on a strand, and the strand is what the distances are measured along; only an
+even `--kmer-size` can produce one.
 
 ## Output
 

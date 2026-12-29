@@ -34,6 +34,7 @@
 
 use clap::Parser;
 use log::{debug, info, warn};
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::fs::File;
 use std::io::{BufRead, BufReader, BufWriter, Write};
@@ -78,7 +79,15 @@ pub struct Args {
     /// Fraction of a gene's anchors that must be read before the distance is believed.
     #[arg(long, default_value_t = 0.5)]
     pub min_read: f64,
+
+    /// Number of threads for reading genomes in parallel.
+    #[arg(short = 't', long = "threads")]
+    pub num_cpu: Option<usize>,
 }
+
+/// Genomes read at once before their rows are written, so a run over thousands of
+/// assemblies does not hold all of them in memory at the same time.
+const GENOME_CHUNK: usize = 64;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -273,18 +282,173 @@ struct Flank {
 }
 
 struct Anchors {
-    /// All distinct anchor sequences; a slot is an index into this.
-    sequences: Vec<Vec<u8>>,
+    /// The canonical 2-bit code of each anchor; a slot is an index into this.
+    codes: Vec<u64>,
+    /// Whether the reference-strand k-mer is the canonical one of the pair.
+    canonical_is_forward: Vec<bool>,
     /// Inner anchors of each gene, in reference order.
     inner: Vec<Vec<Anchor>>,
     /// Flanking candidates of each gene, nearest usable first.
     flanks: Vec<[Vec<Flank>; 2]>,
 }
 
+// ---------------------------------------------------------------------------
+// k-mers as numbers
+// ---------------------------------------------------------------------------
+//
+// A gene table can hold every coding sequence of the genome, and then the anchors run to
+// tens of thousands and the candidates considered to millions. Hashing 21 byte slices for
+// each of those, and allocating a vector per candidate, is what made the first version
+// spend seconds before it had read a single genome. Two bits per base turns an anchor into
+// a u64 that a rolling window updates in a few instructions, and the whole reference is
+// counted in one pass.
+//
+// k is capped at 32 because that is what fits.
+
+/// The largest k these codes can hold.
+pub const MAX_K: usize = 32;
+
+#[inline]
+fn base_code(b: u8) -> Option<u64> {
+    match b {
+        b'A' => Some(0),
+        b'C' => Some(1),
+        b'G' => Some(2),
+        b'T' => Some(3),
+        _ => None,
+    }
+}
+
+/// The forward and reverse complement codes of one k-mer, or None if it is not all ACGT.
+fn encode(kmer: &[u8]) -> Option<(u64, u64)> {
+    if kmer.is_empty() || kmer.len() > MAX_K {
+        return None;
+    }
+    let (mut fwd, mut rev) = (0u64, 0u64);
+    for (i, &b) in kmer.iter().enumerate() {
+        let c = base_code(b)?;
+        fwd = (fwd << 2) | c;
+        rev |= (3 - c) << (2 * i);
+    }
+    Some((fwd, rev))
+}
+
+/// The smaller of the two codes, and whether that is the forward one.
+#[inline]
+fn canonical(fwd: u64, rev: u64) -> (u64, bool) {
+    if fwd <= rev {
+        (fwd, true)
+    } else {
+        (rev, false)
+    }
+}
+
+/// Calls `f(position, forward, reverse)` for every k-mer of `seq`, 1-based positions.
+///
+/// A base that is not ACGT breaks the window: the next k-mer starts after it, which is
+/// what should happen, since a k-mer with an N in it is not a sequence anybody read.
+fn for_each_kmer(seq: &[u8], k: usize, mut f: impl FnMut(usize, u64, u64)) {
+    if seq.len() < k || k == 0 || k > MAX_K {
+        return;
+    }
+    let mask = if k == 32 {
+        u64::MAX
+    } else {
+        (1u64 << (2 * k)) - 1
+    };
+    let top = 2 * (k as u32 - 1);
+    let (mut fwd, mut rev, mut filled) = (0u64, 0u64, 0usize);
+    for (i, &b) in seq.iter().enumerate() {
+        match base_code(b) {
+            None => {
+                filled = 0;
+                fwd = 0;
+                rev = 0;
+                continue;
+            }
+            Some(c) => {
+                fwd = ((fwd << 2) | c) & mask;
+                rev = (rev >> 2) | ((3 - c) << top);
+                filled += 1;
+                if filled >= k {
+                    f(i + 2 - k, fwd, rev);
+                }
+            }
+        }
+    }
+}
+
+/// How often each canonical k-mer occurs, counted up to two.
+///
+/// Two is as far as it needs to go: an anchor is kept only when it occurs once, and
+/// anything above that is equally useless. Saturating keeps the map to one byte a key.
+///
+/// With `only`, just those k-mers are counted. A handful of genes ask about a few thousand
+/// k-mers, and counting every one of the genome's four million to answer that is most of
+/// the run; a gene table covering the whole genome asks about so many that the set itself
+/// would be the expensive part, and then counting everything is cheaper.
+fn count_canonical(seq: &[u8], k: usize, only: Option<&FxHashSet<u64>>) -> FxHashMap<u64, u8> {
+    let room = match only {
+        Some(set) => set.len(),
+        None => seq.len().min(8_000_000),
+    };
+    let mut counts: FxHashMap<u64, u8> =
+        FxHashMap::with_capacity_and_hasher(room, Default::default());
+    for_each_kmer(seq, k, |_, fwd, rev| {
+        let (canon, _) = canonical(fwd, rev);
+        if only.is_some_and(|set| !set.contains(&canon)) {
+            return;
+        }
+        let n = counts.entry(canon).or_insert(0);
+        *n = n.saturating_add(1).min(2);
+    });
+    counts
+}
+
+/// Every position a gene could take an anchor at, in the order they are tried.
+fn candidate_positions(g: &Gene, k: usize, step: usize, reference_len: usize) -> Vec<usize> {
+    let flank_search = 400usize;
+    let mut out: Vec<usize> = Vec::new();
+    let last = g.end.saturating_sub(k) + 1;
+    let mut p = g.start;
+    while p <= last {
+        out.push(p);
+        p += step;
+    }
+    if last > g.start && out.last() != Some(&last) {
+        out.push(last);
+    }
+    for off in 0..flank_search {
+        if let Some(v) = g.start.checked_sub(k + off) {
+            if v >= 1 {
+                out.push(v);
+            }
+        }
+        let v = g.end + 1 + off;
+        if v + k - 1 <= reference_len {
+            out.push(v);
+        }
+    }
+    let mut j = 0usize;
+    while j < k {
+        out.push(g.start + j);
+        if let Some(v) = (g.end + 1).checked_sub(k + j) {
+            if v >= 1 {
+                out.push(v);
+            }
+        }
+        j += 3;
+    }
+    out
+}
+
 /// Lays anchors along each gene and on both sides of it.
 ///
 /// An anchor the reference carries more than once says nothing about which copy was read,
 /// so only unique ones are kept, which is the rule `AnchorIndex` applies in `markers.rs`.
+/// A k-mer that is its own reverse complement is dropped as well: it can be found, but not
+/// which strand it was found on, and the strand is what the distances are measured along.
+/// That needs an even k to happen at all.
 ///
 /// Each side keeps several flanking candidates, because one is not enough: an ordinary
 /// lineage SNP, or a change at the start of the neighbouring gene, breaks the nearest one.
@@ -297,160 +461,144 @@ fn build_anchors(reference: &[u8], genes: &[Gene], k: usize, step: usize) -> Anc
     let flank_search = 400usize;
     let flank_keep = 5usize;
 
-    let plain = |s: &[u8]| s.len() == k && s.iter().all(|b| matches!(b, b'A' | b'C' | b'G' | b'T'));
+    // Ask only about the k-mers the genes can reach, unless there are so many that
+    // collecting them costs more than counting the genome outright.
+    const INTEREST_CAP: usize = 400_000;
+    let mut interest: Option<FxHashSet<u64>> = Some(FxHashSet::default());
+    'collect: for g in genes {
+        for p in candidate_positions(g, k, step, reference.len()) {
+            if p == 0 || p + k - 1 > reference.len() {
+                continue;
+            }
+            if let Some((fwd, rev)) = encode(&reference[p - 1..p - 1 + k]) {
+                let set = interest.as_mut().expect("still collecting");
+                set.insert(canonical(fwd, rev).0);
+                if set.len() > INTEREST_CAP {
+                    interest = None;
+                    break 'collect;
+                }
+            }
+        }
+    }
+    debug!(
+        "Counting {} k-mers of the reference.",
+        match &interest {
+            Some(set) => format!("{} wanted", set.len()),
+            None => "all".to_string(),
+        }
+    );
+    let counts = count_canonical(reference, k, interest.as_ref());
+    drop(interest);
     let at = |p: usize| -> &[u8] {
-        // p is 1-based; returns the k bases starting there, or an empty slice
+        // p is 1-based; the k bases starting there, or an empty slice
         if p == 0 || p + k - 1 > reference.len() {
             &[]
         } else {
             &reference[p - 1..p - 1 + k]
         }
     };
-
-    // Candidate positions, before the uniqueness filter.
-    let mut inner_pos: Vec<Vec<usize>> = Vec::with_capacity(genes.len());
-    let mut flank_pos: Vec<[Vec<usize>; 2]> = Vec::with_capacity(genes.len());
-    for g in genes {
-        let mut ps: Vec<usize> = Vec::new();
-        let last = g.end.saturating_sub(k) + 1;
-        let mut p = g.start;
-        while p <= last {
-            ps.push(p);
-            p += step;
+    // The code of a usable anchor at this position: present, all ACGT, unique in the
+    // reference, and not its own reverse complement.
+    let usable = |p: usize| -> Option<(u64, bool)> {
+        let (fwd, rev) = encode(at(p))?;
+        if fwd == rev {
+            return None;
         }
-        if last > g.start && ps.last() != Some(&last) {
-            ps.push(last);
-        }
-        inner_pos.push(ps.into_iter().filter(|&p| plain(at(p))).collect());
-
-        let mut left: Vec<usize> = Vec::new();
-        let mut right: Vec<usize> = Vec::new();
-        for off in 0..flank_search {
-            if g.start > k + off {
-                let p = g.start - k - off;
-                if plain(at(p)) {
-                    left.push(p);
-                }
-            }
-            let p = g.end + 1 + off;
-            if p + k - 1 <= reference.len() && plain(at(p)) {
-                right.push(p);
-            }
-        }
-        flank_pos.push([left, right]);
-    }
-
-    // How often each candidate sequence occurs in the reference, either strand, and how
-    // many candidates ask for it.
-    let mut asked: FxHashMap<Vec<u8>, usize> = FxHashMap::default();
-    let note = |s: &[u8], asked: &mut FxHashMap<Vec<u8>, usize>| {
-        if !s.is_empty() {
-            *asked.entry(s.to_vec()).or_insert(0) += 1;
+        let (canon, canon_is_fwd) = canonical(fwd, rev);
+        match counts.get(&canon) {
+            Some(1) => Some((canon, canon_is_fwd)),
+            _ => None,
         }
     };
-    for (gi, g) in genes.iter().enumerate() {
-        for &p in &inner_pos[gi] {
-            note(at(p), &mut asked);
-        }
-        for side in &flank_pos[gi] {
-            for &p in side {
-                note(at(p), &mut asked);
-            }
-        }
-        // The boundary anchors inside the gene are counted as one with the inner anchor
-        // they coincide with: the k-mer starting at the gene's first base is both. Asking
-        // for it twice would make the uniqueness filter drop it from both roles.
-        let mut j = 3;
-        while j < k {
-            for p in [g.start + j, (g.end + 1).saturating_sub(k + j)] {
-                if !inner_pos[gi].contains(&p) {
-                    note(at(p), &mut asked);
-                }
-            }
-            j += 3;
-        }
-        for p in [g.start, (g.end + 1).saturating_sub(k)] {
-            if !inner_pos[gi].contains(&p) {
-                note(at(p), &mut asked);
-            }
-        }
-    }
-    let keys: FxHashSet<Vec<u8>> = asked.keys().cloned().collect();
-    let mut seen: FxHashMap<Vec<u8>, usize> = FxHashMap::default();
-    let rc_of = |s: &[u8]| reverse_complement_sequence(&String::from_utf8_lossy(s)).into_bytes();
-    let mut look: FxHashSet<Vec<u8>> = FxHashSet::default();
-    for s in &keys {
-        look.insert(s.clone());
-        look.insert(rc_of(s));
-    }
-    if reference.len() >= k {
-        for i in 0..=reference.len() - k {
-            let w = &reference[i..i + k];
-            if look.contains(w) {
-                *seen.entry(w.to_vec()).or_insert(0) += 1;
-            }
-        }
-    }
-    let unique = |s: &[u8]| -> bool {
-        if s.is_empty() {
-            return false;
-        }
-        let direct = seen.get(s).copied().unwrap_or(0);
-        let other = seen.get(&rc_of(s)).copied().unwrap_or(0);
-        direct + other == 1 && asked.get(s).copied().unwrap_or(0) == 1
-    };
 
-    // Give every distinct sequence one slot: the boundary anchors are also inner anchors,
-    // and two ids pointing at the same k-mer would mean only the last of them ever sees
-    // its hits.
-    let mut sequences: Vec<Vec<u8>> = Vec::new();
-    let mut slot_of: FxHashMap<Vec<u8>, usize> = FxHashMap::default();
-    let slot_for = |s: &[u8],
-                    sequences: &mut Vec<Vec<u8>>,
-                    slot_of: &mut FxHashMap<Vec<u8>, usize>|
+    let mut codes: Vec<u64> = Vec::new();
+    let mut canonical_is_forward: Vec<bool> = Vec::new();
+    let mut slot_of: FxHashMap<u64, usize> = FxHashMap::default();
+    let slot_for = |canon: u64,
+                    canon_is_fwd: bool,
+                    codes: &mut Vec<u64>,
+                    canonical_is_forward: &mut Vec<bool>,
+                    slot_of: &mut FxHashMap<u64, usize>|
      -> usize {
-        if let Some(&i) = slot_of.get(s) {
+        // One slot per distinct k-mer. A boundary anchor is also an inner anchor, and two
+        // slots for one k-mer would mean only the last of them ever saw its hits. Two
+        // genes may share one as well, where they overlap.
+        if let Some(&i) = slot_of.get(&canon) {
             return i;
         }
-        let i = sequences.len();
-        sequences.push(s.to_vec());
-        slot_of.insert(s.to_vec(), i);
+        let i = codes.len();
+        codes.push(canon);
+        canonical_is_forward.push(canon_is_fwd);
+        slot_of.insert(canon, i);
         i
     };
 
     let mut inner: Vec<Vec<Anchor>> = Vec::with_capacity(genes.len());
     let mut flanks: Vec<[Vec<Flank>; 2]> = Vec::with_capacity(genes.len());
-    for (gi, g) in genes.iter().enumerate() {
+    for g in genes {
+        // --- anchors along the coding sequence
         let mut gene_inner: Vec<Anchor> = Vec::new();
-        for &p in &inner_pos[gi] {
-            if unique(at(p)) {
-                let slot = slot_for(at(p), &mut sequences, &mut slot_of);
+        let last = g.end.saturating_sub(k) + 1;
+        let mut p = g.start;
+        let mut positions: Vec<usize> = Vec::new();
+        while p <= last {
+            positions.push(p);
+            p += step;
+        }
+        if last > g.start && positions.last() != Some(&last) {
+            positions.push(last);
+        }
+        for &p in &positions {
+            if let Some((canon, fwd)) = usable(p) {
+                let slot = slot_for(
+                    canon,
+                    fwd,
+                    &mut codes,
+                    &mut canonical_is_forward,
+                    &mut slot_of,
+                );
                 gene_inner.push(Anchor { slot, pos: p });
             }
         }
         inner.push(gene_inner);
 
+        // --- anchors outside each end, nearest first, never overlapping each other
         let mut sides: [Vec<Flank>; 2] = [Vec::new(), Vec::new()];
-        for (side, candidates) in flank_pos[gi].iter().enumerate() {
-            let mut kept: Vec<Flank> = Vec::new();
-            for &p in candidates {
+        for (side, kept) in sides.iter_mut().enumerate() {
+            for off in 0..flank_search {
                 if kept.len() >= flank_keep {
                     break;
                 }
-                if !unique(at(p)) {
-                    continue;
-                }
+                let p = if side == 0 {
+                    match g.start.checked_sub(k + off) {
+                        Some(v) if v >= 1 => v,
+                        _ => break,
+                    }
+                } else {
+                    let v = g.end + 1 + off;
+                    if v + k - 1 > reference.len() {
+                        break;
+                    }
+                    v
+                };
                 if let Some(last) = kept.last() {
                     if last.pos.abs_diff(p) < k {
-                        continue; // must not overlap the one before it
+                        continue;
                     }
                 }
-                let slot = slot_for(at(p), &mut sequences, &mut slot_of);
-                kept.push(Flank { slot, pos: p });
+                if let Some((canon, fwd)) = usable(p) {
+                    let slot = slot_for(
+                        canon,
+                        fwd,
+                        &mut codes,
+                        &mut canonical_is_forward,
+                        &mut slot_of,
+                    );
+                    kept.push(Flank { slot, pos: p });
+                }
             }
-            sides[side] = kept;
         }
-        // boundary anchors inside the gene, next in line on each side
+        // --- boundary anchors inside the gene, next in line on each side
         for (side, kept) in sides.iter_mut().enumerate() {
             let mut added = 0usize;
             let mut j = 0usize;
@@ -466,8 +614,14 @@ fn build_anchors(reference: &[u8], genes: &[Gene], k: usize, step: usize) -> Anc
                         }
                     }
                 };
-                if unique(at(p)) {
-                    let slot = slot_for(at(p), &mut sequences, &mut slot_of);
+                if let Some((canon, fwd)) = usable(p) {
+                    let slot = slot_for(
+                        canon,
+                        fwd,
+                        &mut codes,
+                        &mut canonical_is_forward,
+                        &mut slot_of,
+                    );
                     let where_ = (1 + added).min(kept.len());
                     kept.insert(where_, Flank { slot, pos: p });
                     added += 1;
@@ -478,39 +632,118 @@ fn build_anchors(reference: &[u8], genes: &[Gene], k: usize, step: usize) -> Anc
         flanks.push(sides);
     }
     Anchors {
-        sequences,
+        codes,
+        canonical_is_forward,
         inner,
         flanks,
     }
 }
 
-/// Where each anchor sequence sits in this genome.
-fn scan_genome(contigs: &[(String, Vec<u8>)], anchors: &Anchors, k: usize) -> Vec<Vec<Hit>> {
-    let mut index: FxHashMap<&[u8], (usize, bool)> = FxHashMap::default();
-    let mut rcs: Vec<Vec<u8>> = Vec::with_capacity(anchors.sequences.len());
-    for s in &anchors.sequences {
-        rcs.push(reverse_complement_sequence(&String::from_utf8_lossy(s)).into_bytes());
+/// The anchors, ready to be looked up k-mer by k-mer.
+///
+/// Nearly every k-mer of a genome is not an anchor: a few hundred thousand anchors against
+/// four million positions. Asking the hash map about each of them costs a cache miss
+/// almost every time, so a bitset of a couple of megabytes answers first. A clear bit
+/// means no anchor, for certain; a set bit sends the few survivors to the map. The sieve
+/// fits in cache, so the map is reached about once in a hundred positions.
+struct Lookup<'a> {
+    sieve: Vec<u64>,
+    bits: u32,
+    index: FxHashMap<u64, u32>,
+    anchors: &'a Anchors,
+}
+
+/// Mixes a code before it is used as an address.
+///
+/// The low bits of a code are its last bases, and those are far from evenly spread in a
+/// genome, so using them raw would pile the anchors into a few corners of the sieve.
+#[inline]
+fn scramble(code: u64) -> u64 {
+    code.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+}
+
+impl<'a> Lookup<'a> {
+    fn new(anchors: &'a Anchors) -> Self {
+        // About 32 bits of sieve per anchor, between 8 KiB and 8 MiB.
+        let bits = (anchors
+            .codes
+            .len()
+            .max(256)
+            .next_power_of_two()
+            .trailing_zeros()
+            + 5)
+        .clamp(13, 26);
+        let mut sieve = vec![0u64; 1usize << (bits - 6)];
+        let mut index: FxHashMap<u64, u32> =
+            FxHashMap::with_capacity_and_hasher(anchors.codes.len(), Default::default());
+        for (i, &code) in anchors.codes.iter().enumerate() {
+            index.insert(code, i as u32);
+            let at = (scramble(code) >> (64 - bits)) as usize;
+            sieve[at >> 6] |= 1u64 << (at & 63);
+        }
+        Lookup {
+            sieve,
+            bits,
+            index,
+            anchors,
+        }
     }
-    for (i, s) in anchors.sequences.iter().enumerate() {
-        index.insert(s.as_slice(), (i, true));
+
+    #[inline]
+    fn slot_of(&self, canon: u64) -> Option<usize> {
+        let at = (scramble(canon) >> (64 - self.bits)) as usize;
+        if self.sieve[at >> 6] & (1u64 << (at & 63)) == 0 {
+            return None;
+        }
+        self.index.get(&canon).map(|&s| s as usize)
     }
-    for (i, s) in rcs.iter().enumerate() {
-        index.entry(s.as_slice()).or_insert((i, false));
+}
+
+/// What was found at one anchor: how often, and where the first one was.
+///
+/// Only an anchor found exactly once can be used, so there is nothing to gain from keeping
+/// the rest. Counting instead of collecting turns one allocation per anchor, hundreds of
+/// thousands of them per genome, into a single vector.
+#[derive(Clone, Copy, Default)]
+struct Found {
+    count: u32,
+    first: Option<Hit>,
+}
+
+impl Found {
+    /// The one place this anchor was found, if it was found in exactly one.
+    #[inline]
+    fn once(&self) -> Option<Hit> {
+        if self.count == 1 {
+            self.first
+        } else {
+            None
+        }
     }
-    let mut hits: Vec<Vec<Hit>> = vec![Vec::new(); anchors.sequences.len()];
+}
+
+/// Where each anchor sits in this genome.
+fn scan_genome(contigs: &[(String, Vec<u8>)], anchors: &Anchors, k: usize) -> Vec<Found> {
+    let lookup = Lookup::new(anchors);
+    let mut hits: Vec<Found> = vec![Found::default(); anchors.codes.len()];
     for (ci, (_, seq)) in contigs.iter().enumerate() {
-        if seq.len() < k {
-            continue;
-        }
-        for i in 0..=seq.len() - k {
-            if let Some(&(slot, forward)) = index.get(&seq[i..i + k]) {
-                hits[slot].push(Hit {
-                    contig: ci,
-                    pos: i + 1,
-                    forward,
-                });
+        for_each_kmer(seq, k, |pos, fwd, rev| {
+            let (canon, canon_is_fwd) = canonical(fwd, rev);
+            if let Some(slot) = lookup.slot_of(canon) {
+                // Same strand when the query's k-mer and the anchor's are both the
+                // canonical one of their pair, or neither is.
+                let forward = canon_is_fwd == lookup.anchors.canonical_is_forward[slot];
+                let found = &mut hits[slot];
+                found.count = found.count.saturating_add(1);
+                if found.first.is_none() {
+                    found.first = Some(Hit {
+                        contig: ci,
+                        pos,
+                        forward,
+                    });
+                }
             }
-        }
+        });
     }
     hits
 }
@@ -728,12 +961,7 @@ fn analyse_genome(
     min_read: f64,
 ) -> (Vec<Row>, Vec<Segment>) {
     let hits = scan_genome(contigs, anchors, k);
-    let read_once = |slot: usize| -> Option<Hit> {
-        match hits[slot].len() {
-            1 => Some(hits[slot][0]),
-            _ => None,
-        }
-    };
+    let read_once = |slot: usize| -> Option<Hit> { hits[slot].once() };
 
     let mut rows = Vec::with_capacity(genes.len());
     let mut segments = Vec::new();
@@ -991,10 +1219,12 @@ fn read_genome_list(path: &str) -> AppResult<Vec<(String, String)>> {
 }
 
 pub fn run(args: Args) -> AppResult<()> {
-    if args.kmer_size < 11 {
+    crate::common::configure_thread_pool(args.num_cpu);
+    if args.kmer_size < 11 || args.kmer_size > MAX_K {
         return Err(AppError::Generic(format!(
-            "--kmer-size {} is too short to be unique in a genome; use 11 or more.",
-            args.kmer_size
+            "--kmer-size {} is out of range; use 11 to {}. Below 11 an anchor is not \
+             unique in a genome, and above {} it no longer fits in the two-bit code.",
+            args.kmer_size, MAX_K, MAX_K
         )));
     }
     if args.step == 0 {
@@ -1087,52 +1317,63 @@ pub fn run(args: Args) -> AppResult<()> {
     )?;
     writeln!(segs_out, "genome\tgene\tfrom\tto\tdelta")?;
 
+    // Genomes are independent of each other, and with thousands of them the reading is
+    // the whole run. They go in chunks, so a large batch does not hold every genome in
+    // memory at once, and the rows come out in the order the genomes were given, not in
+    // the order the threads happened to finish.
     let mut called = 0usize;
-    for (name, path) in &genomes {
-        debug!("Reading {}", path);
-        let contigs = read_contigs(path)?;
-        let (rows, segments) = analyse_genome(
-            name,
-            &contigs,
-            &reference,
-            &genes,
-            &anchors,
-            &ref_cds,
-            k,
-            args.min_read,
-        );
-        for r in &rows {
-            let lof = r.verdict.is_loss_of_function() && (r.grade == 1 || r.grade == 2);
-            if lof {
-                called += 1;
-            }
-            writeln!(
-                rows_out,
-                "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
-                r.genome,
-                r.gene,
-                r.drug,
-                r.grade,
-                r.anchors_read,
-                r.anchors_total,
-                r.net_change,
-                r.distance.as_str(),
-                r.protein.as_str(),
-                r.verdict.as_str(),
-                if lof { "yes" } else { "no" },
-                if r.notes.is_empty() {
-                    ".".to_string()
-                } else {
-                    r.notes.join("; ")
+    for chunk in genomes.chunks(GENOME_CHUNK) {
+        let done: AppResult<Vec<(Vec<Row>, Vec<Segment>)>> = chunk
+            .par_iter()
+            .map(|(name, path)| {
+                debug!("Reading {}", path);
+                let contigs = read_contigs(path)?;
+                Ok(analyse_genome(
+                    name,
+                    &contigs,
+                    &reference,
+                    &genes,
+                    &anchors,
+                    &ref_cds,
+                    k,
+                    args.min_read,
+                ))
+            })
+            .collect();
+        for (rows, segments) in done? {
+            for r in &rows {
+                let lof = r.verdict.is_loss_of_function() && (r.grade == 1 || r.grade == 2);
+                if lof {
+                    called += 1;
                 }
-            )?;
-        }
-        for s in &segments {
-            writeln!(
-                segs_out,
-                "{}\t{}\t{}\t{}\t{}",
-                s.genome, s.gene, s.from, s.to, s.delta
-            )?;
+                writeln!(
+                    rows_out,
+                    "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                    r.genome,
+                    r.gene,
+                    r.drug,
+                    r.grade,
+                    r.anchors_read,
+                    r.anchors_total,
+                    r.net_change,
+                    r.distance.as_str(),
+                    r.protein.as_str(),
+                    r.verdict.as_str(),
+                    if lof { "yes" } else { "no" },
+                    if r.notes.is_empty() {
+                        ".".to_string()
+                    } else {
+                        r.notes.join("; ")
+                    }
+                )?;
+            }
+            for s in &segments {
+                writeln!(
+                    segs_out,
+                    "{}\t{}\t{}\t{}\t{}",
+                    s.genome, s.gene, s.from, s.to, s.delta
+                )?;
+            }
         }
     }
     rows_out.flush()?;
@@ -1294,6 +1535,72 @@ mod tests {
             .collect();
         let (rows, _) = analyse_genome("t", contigs, reference, genes, &anchors, &ref_cds, k, 0.5);
         rows.into_iter().map(|r| r.verdict).collect()
+    }
+
+    #[test]
+    fn counting_wanted_k_mers_agrees_with_counting_all_of_them() {
+        // build_anchors asks about a few thousand k-mers when the gene table is small and
+        // counts the whole genome when it is not. The two paths have to agree, or a large
+        // gene table would quietly get different anchors from a small one.
+        let (reference, genes) = toy();
+        let k = 21;
+        let all = count_canonical(&reference, k, None);
+        let mut wanted: FxHashSet<u64> = FxHashSet::default();
+        for g in &genes {
+            for p in candidate_positions(g, k, 30, reference.len()) {
+                if p + k - 1 <= reference.len() {
+                    if let Some((f, r)) = encode(&reference[p - 1..p - 1 + k]) {
+                        wanted.insert(canonical(f, r).0);
+                    }
+                }
+            }
+        }
+        let some = count_canonical(&reference, k, Some(&wanted));
+        assert!(!wanted.is_empty());
+        for code in &wanted {
+            assert_eq!(all.get(code), some.get(code), "code {} differs", code);
+        }
+        assert!(some.len() <= all.len());
+    }
+
+    #[test]
+    fn a_k_mer_that_is_its_own_reverse_complement_is_dropped() {
+        // It can be found but not placed on a strand, and the distances are measured
+        // along strands. Only an even k can produce one.
+        for palindrome in [b"ACGT".as_slice(), b"AACCGGTT", b"ACGTACGT", b"AT"] {
+            let (fwd, rev) = encode(palindrome).unwrap();
+            assert_eq!(
+                fwd,
+                rev,
+                "{} is its own reverse complement",
+                String::from_utf8_lossy(palindrome)
+            );
+        }
+        for plain in [b"AAAACCCC".as_slice(), b"ACGTACGTA", b"AAAC"] {
+            let (fwd, rev) = encode(plain).unwrap();
+            assert_ne!(fwd, rev, "{} is not", String::from_utf8_lossy(plain));
+        }
+    }
+
+    #[test]
+    fn codes_round_trip_and_refuse_what_they_cannot_hold() {
+        assert!(encode(b"ACGTACGTACGTACGTACGTACGTACGTACGT").is_some()); // 32, the limit
+        assert!(encode(b"ACGTACGTACGTACGTACGTACGTACGTACGTA").is_none()); // 33
+        assert!(encode(b"ACGTN").is_none());
+        assert!(encode(b"").is_none());
+        let (fwd, rev) = encode(b"AAACCCGGGTTTAAACCCGGG").unwrap();
+        let (canon, is_fwd) = canonical(fwd, rev);
+        assert_eq!(canon, fwd.min(rev));
+        assert_eq!(is_fwd, fwd <= rev);
+    }
+
+    #[test]
+    fn the_window_skips_over_an_n_and_starts_again() {
+        let seq = b"ACGTACGTACGTNACGTACGTACGT";
+        let mut seen: Vec<usize> = Vec::new();
+        for_each_kmer(seq, 12, |pos, _, _| seen.push(pos));
+        // 12-mers before the N: one, at position 1. After it: one, at position 14.
+        assert_eq!(seen, vec![1, 14]);
     }
 
     #[test]
