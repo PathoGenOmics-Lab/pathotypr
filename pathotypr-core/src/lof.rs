@@ -31,6 +31,20 @@
 //! Nothing here is claimed about a gene that was not read. A gene split across contigs, a
 //! run of N, or a stretch of unread anchors all come out as `undetermined`, never as
 //! "unchanged".
+//!
+//! # Assemblies, not reads
+//!
+//! This takes assembled sequence. Reads are refused, at the first record, rather than
+//! accepted and answered with a table of `undetermined`: an anchor occurs in as many reads
+//! as the coverage is deep, and only an anchor found exactly once can be placed, so the
+//! whole idea rests on each locus being present once. Measuring a distance inside a single
+//! 150 base read would also mean trusting one read with no consensus behind it.
+//!
+//! Reads could be answered another way: count, for each pair of consecutive anchors, the
+//! reads that carry both and the bases between them, and take the consensus. That reaches
+//! the frameshifts small enough for two anchors and the gap to fit in one read, which is
+//! most of them, but never a premature stop far from an anchor or the whole coding
+//! sequence. It is a different method, not a flag on this one.
 
 use clap::Parser;
 use log::{debug, info, warn};
@@ -245,6 +259,19 @@ pub fn read_contigs(path: &str) -> AppResult<Vec<(String, Vec<u8>)>> {
     while let Some(record) = reader.next() {
         let record =
             record.map_err(|e| AppError::Generic(format!("Bad record in {}: {}", path, e)))?;
+        // Reads are refused at the first record, before millions of them are held in
+        // memory. This reads a gene out of one sequence, and a read is a fragment: an
+        // anchor would be found in as many reads as the coverage is deep, which the
+        // "found exactly once" rule drops, so every gene would come out undetermined and
+        // look like an answer. See the note in the module documentation.
+        if out.is_empty() && record.qual().is_some() {
+            return Err(AppError::Generic(format!(
+                "'{}' holds sequencing reads, and this reads a gene out of assembled \
+                 sequence. Assemble the reads first, or use `split-fastq` for the marker \
+                 panel, which is what reads can answer.",
+                path
+            )));
+        }
         let id = String::from_utf8_lossy(record.id());
         let base = id.split_whitespace().next().unwrap_or("").to_string();
         let base = if base.is_empty() {
@@ -1467,6 +1494,26 @@ mod tests {
         // The "almost gone" threshold has to be relative, or a short gene read perfectly
         // comes out as deleted.
         assert_eq!(classify_protein(b"ATGGCATAA", 9).0, Verdict::NoLengthChange);
+    }
+
+    #[test]
+    fn reads_are_refused_at_the_first_record() {
+        // Accepted, a FASTQ answers every gene with "undetermined", which looks like an
+        // answer and is not one, after holding millions of reads in memory to get there.
+        let dir = std::env::temp_dir().join(format!("lof_reads_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let fq = dir.join("reads.fastq");
+        std::fs::write(
+            &fq,
+            "@r1\nACGTACGTACGTACGTACGTACGT\n+\nIIIIIIIIIIIIIIIIIIIIIIII\n",
+        )
+        .unwrap();
+        let err = read_contigs(fq.to_str().unwrap()).unwrap_err().to_string();
+        assert!(err.contains("sequencing reads"), "{}", err);
+        let fa = dir.join("one.fasta");
+        std::fs::write(&fa, ">c1\nACGTACGTACGTACGTACGTACGT\n").unwrap();
+        assert_eq!(read_contigs(fa.to_str().unwrap()).unwrap().len(), 1);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

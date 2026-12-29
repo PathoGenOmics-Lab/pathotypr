@@ -1,6 +1,6 @@
-# `lof` — loss of function per gene
+# `pathotypr lof`
 
-`pathotypr lof` reads whether a gene has lost its function in an assembly: a frameshift, a
+This reads whether a gene has lost its function in an assembly: a frameshift, a
 premature stop, a lost start codon, or the gene gone altogether. It answers a kind of
 catalogue entry that a marker panel cannot carry.
 
@@ -132,6 +132,27 @@ even `--kmer-size` can produce one.
 
 `<prefix>_lof_segments.tsv` holds every stretch where the length changed: genome, gene, the
 two anchor positions it sits between, and the change in bases.
+
+## Assemblies, not reads
+
+This takes assembled sequence, and refuses a FASTQ at the first record rather than
+accepting it and answering with a table of `undetermined`.
+
+The reason is not speed: scanning reads is fast, about 150 Mbp a second, so a 200x sample
+would be a few seconds. It is that the method rests on each locus being present once. An
+anchor occurs in as many reads as the coverage is deep, and only an anchor found exactly
+once can be placed, so with reads every gene comes out `undetermined` while looking like an
+answer. Measuring a distance inside a single 150 base read would also mean trusting one
+read with no consensus behind it, and holding millions of reads in memory to do it.
+
+For reads today, [`split-fastq`](split-fastq.md) answers the marker panel, which is what
+reads can answer. Note that it skips indels by design.
+
+A read-aware version of this is possible and is a different method: count, for each pair of
+consecutive anchors, the reads that carry both and the bases between them, then take the
+consensus. Two anchors and the gap between them fit inside one 150 base read, so that
+reaches most frameshifts, but never a premature stop far from an anchor, and never the
+whole coding sequence.
 
 ## What it does not do
 
