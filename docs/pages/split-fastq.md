@@ -119,7 +119,7 @@ base back finds the locus. Four things keep the answer from being noise:
 
 A sample is called mixed at **250 loci or more**. Measured on mixtures made in
 the laboratory from two clinical isolates each, and on the pure strains they
-came from: 352, 343, 1169 and 2812 loci against 138 and 142.
+came from: 343, 352, 559, 1169 and 2073 loci against 138 and 142.
 
 The k-mer has to have a middle base, so this needs an odd `--kmer-size`: with
 an even one the reads of the minus strand place their allele one base along,

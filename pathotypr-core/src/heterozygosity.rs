@@ -96,9 +96,10 @@ pub const MAX_DEPTH_FACTOR: f32 = 1.25;
 ///
 /// Every one of those figures comes from reads carrying their own per-base
 /// qualities. Two of the mixtures were first measured on the same reads served
-/// with the qualities flattened to one value, which left [`MIN_BASE_QUALITY`]
-/// nothing to filter and read 2812 and 4325 loci where the real qualities read
-/// 559 and 2073. A count from such a file says nothing about this threshold.
+/// with the qualities flattened to two values, Q30 on 98.6% of the bases, which
+/// left [`MIN_BASE_QUALITY`] next to nothing to filter and read 2812 and 4325
+/// loci where the real qualities read 559 and 2073. A count from such a file
+/// says nothing about this threshold.
 ///
 /// The depth cap and the quality of the deciding base are what make this
 /// possible. Without them a pure strain reads 2607 loci, which no threshold
@@ -386,13 +387,10 @@ pub struct Heterozygosity {
     /// The middle of the minor allele's share across those loci, which
     /// estimates how much of the sample the second population is.
     ///
-    /// It reads low when the two strains are far apart. A window holding two
-    /// of their differences inside its 31 bases matches neither the
-    /// reference's form nor a single substitution of it, so those reads are
-    /// lost and the minor allele looks thinner than it is: measured at 13.5%
-    /// on a 70/30 mixture of two lineages, against 26.9% and 30.6% on two
-    /// 70/30 mixtures within one sublineage, which is the case this scan is
-    /// here for. The count does not depend on it.
+    /// It needs the reads' own base qualities: on a 70/30 mixture of two
+    /// lineages it reads 35.5% with them and 13.5% on the same reads with the
+    /// qualities flattened, where error adds loci just over the floor. Two
+    /// 70/30 mixtures within one sublineage read 26.9% and 30.6%.
     pub median_percent: Option<f32>,
     /// The sample's own median depth over the loci it read, which is what the
     /// cap on a single-copy window is taken from.
@@ -864,7 +862,7 @@ mod tests {
         for at in 0..5 {
             put(at, 126, 0);
         }
-        // Five reads of the minor allele either way, which clears
+        // Five and nine reads of the minor allele, both enough to clear
         // MIN_MINOR_READS, at shares that straddle the two floors.
         put(5, 120, 5); // 4.00%: over the panel's floor, under this scan's
         put(6, 119, 9); // 7.03%: over both
