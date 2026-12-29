@@ -7520,3 +7520,125 @@ body.track-expanded-open {
 }
 
 .qc-dot:hover { fill-opacity: 1; }
+
+
+/* ============================================================================
+   Result plots (lineage tree, mutation map, genome ring)
+   ============================================================================
+   Drawn as plain SVG, so they take their colours from the theme variables and
+   never need a redraw when the theme changes. */
+
+.visualization-content .result-plot {
+  margin: 0 0 18px;
+  padding: 0;
+  --rp-ink: var(--text-primary);
+  --rp-ink2: var(--text-secondary);
+  --rp-muted: var(--text-muted);
+  --rp-line: var(--border);
+  --rp-soft: var(--bg-input);
+  --rp-red: var(--error);
+  --rp-warn: var(--warning);
+}
+
+.result-plot-head { margin-bottom: 10px; }
+
+.result-plot-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.result-plot-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.result-plot-body { overflow-x: auto; }
+
+.rp-svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+.rp-red { color: var(--error); }
+.rp-warn { color: var(--warning); }
+
+.rp-branch { stroke: var(--rp-line); stroke-width: 1.6; }
+.rp-bracket { stroke: var(--rp-line); stroke-width: 1; }
+.rp-tip { font-size: 13.5px; font-weight: 700; fill: var(--rp-ink); }
+.rp-tip-off { font-size: 13px; font-weight: 600; fill: var(--rp-muted); }
+.rp-faint { font-size: 11.5px; fill: var(--rp-muted); }
+.rp-group { font-size: 11px; font-weight: 600; fill: var(--rp-ink2); }
+.rp-species { font-style: italic; }
+.rp-name { font-size: 10.5px; font-weight: 600; fill: var(--rp-ink2); }
+.rp-count { font-size: 12px; font-weight: 600; fill: var(--rp-ink2); }
+.rp-axis { font-size: 12px; font-weight: 600; fill: var(--rp-ink2); }
+.rp-collar { fill: none; stroke: var(--rp-red); stroke-width: 3.4; stroke-linecap: round; }
+.rp-legend-text { font-size: 11.5px; fill: var(--rp-ink2); }
+
+.rp-sample { cursor: default; outline: none; }
+.rp-sample:hover circle,
+.rp-sample:focus-visible circle { filter: brightness(1.08); }
+.rp-sample:focus-visible circle:first-of-type {
+  stroke: var(--primary);
+  stroke-width: 3;
+}
+
+.rp-table { margin-top: 12px; }
+
+.rp-table > summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 6px 0;
+  list-style: revert;
+}
+
+.rp-table > summary:hover { color: var(--text-primary); }
+
+.rp-table-scroll { max-height: 320px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+
+.rp-table table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+
+.rp-table th,
+.rp-table td {
+  text-align: left;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border-light);
+  white-space: nowrap;
+}
+
+.rp-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.rp-table td { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+
+.viz-outcome-breakdown.is-empty { display: none; }
+
+.rp-gene { font-size: 14px; font-weight: 700; font-style: italic; fill: var(--rp-ink); }
+.rp-gene-drug { font-size: 11.5px; fill: var(--rp-ink2); }
+.rp-cds { fill: var(--rp-soft); stroke: var(--rp-line); stroke-width: 1; }
+.rp-stem { stroke: var(--rp-line); stroke-width: 1.4; }
+.rp-mut { font-size: 11px; font-weight: 700; fill: var(--rp-ink); }
+.rp-section { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; fill: var(--rp-muted); }
+
+.rp-track { fill: none; stroke: var(--rp-line); stroke-width: 1; }
+.rp-subtrack { fill: none; stroke: var(--rp-soft); stroke-width: 1; }
+.rp-tick { stroke: var(--rp-muted); stroke-width: 1.2; }
+.rp-mb { font-size: 10.5px; fill: var(--rp-muted); }
+.rp-ring-gene { font-size: 11px; font-weight: 600; fill: var(--rp-ink2); }
+.rp-leader { stroke: var(--rp-line); stroke-width: 1; fill: none; }
+.rp-hero { font-size: 46px; font-weight: 700; fill: var(--rp-ink); }
+.rp-hero-sub { font-size: 11.5px; fill: var(--rp-ink2); }
+
+.rp-legend-strong { font-weight: 700; fill: var(--rp-ink); }
