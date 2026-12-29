@@ -3,7 +3,7 @@
 /**
  * Validates a marker TSV preview pasted into a discussion body.
  *
- * The rules mirror docs/marker_format.md exactly. They are deliberately kept in
+ * The rules mirror docs/pages/marker_format.md exactly. They are deliberately kept in
  * one pure function with no GitHub API access so they can be tested directly:
  * see validate-marker-tsv.test.js.
  */
@@ -218,7 +218,7 @@ function validateMarkerTsv(body) {
     );
   }
 
-  // The mistake docs/marker_format.md calls out as the most common one: gene and
+  // The mistake docs/pages/marker_format.md calls out as the most common one: gene and
   // mutation columns are only recognised when an empty cell separates them from
   // the last lineage level. Without it they are silently swallowed into the
   // hierarchy, and nothing in the run reports it.

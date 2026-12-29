@@ -3,10 +3,10 @@ name: Deploy docs
 # Pages publishes from a workflow rather than from a branch, so this uploads the
 # built site as an artifact and deploys that.
 #
-# It used to end in `mkdocs gh-deploy --force`, which pushes the built site to a
-# gh-pages branch. Under the branch setting that push was the deployment. Under
-# the workflow setting nothing reads that branch, so gh-deploy would keep
-# reporting success while the published site silently stopped moving.
+# The site is plain HTML written by docs/build.mjs, which needs Node and no
+# packages. docs/check.mjs then stops the deployment if a link goes nowhere, an
+# option of a command is missing or a number is not the one in the data. It also
+# reads the names of the app and the reference, so a change there runs it too.
 
 on:
   push:
@@ -14,14 +14,15 @@ on:
       - main
     paths:
       - docs/**
-      - mkdocs.yml
-      - docs/requirements.txt
+      - benchmarks/*.json
+      - logo/pathotypr.svg
+      - frontend/**
+      - CITATION.cff
       - .github/workflows/docs.yml
   workflow_dispatch:
 
 permissions:
-  # contents was write only so gh-deploy could push the branch. Reading is enough
-  # now; the deployment goes through the Pages API.
+  # Reading is enough: the deployment goes through the Pages API.
   contents: read
   pages: write
   # deploy-pages authenticates to Pages with an OIDC token rather than a secret.
@@ -37,50 +38,23 @@ jobs:
   build:
     name: Build the site
     runs-on: ubuntu-latest
-    # Measured at well under a minute.
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
         with:
-          # git-revision-date-localized reads commit dates, so it needs history.
-          fetch-depth: 0
+          node-version: "24"
 
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.x"
+      - name: Build
+        run: node docs/build.mjs
 
-      - name: Cache MkDocs build
-        uses: actions/cache@v6
-        with:
-          key: mkdocs-material-${{ github.sha }}
-          path: .cache
-          restore-keys: |
-            mkdocs-material-
-
-      # Cairo and pango are what the social-card plugin renders through.
-      - name: Install image libraries for social cards
-        timeout-minutes: 10
-        run: |
-          # apt-get update queries about thirty repositories and is where this
-          # step hangs: on 2026-08-19 it got through nine of them in ten minutes
-          # and never reached the install. The runner image already ships
-          # package lists, so install from those and only refresh them if a
-          # package cannot be found.
-          PKGS="libcairo2-dev libfreetype6-dev libffi-dev
-                libjpeg-dev libpng-dev libz-dev"
-          sudo apt-get install -y --no-install-recommends $PKGS ||
-            { sudo apt-get update && sudo apt-get install -y --no-install-recommends $PKGS; }
-
-      - name: Install dependencies
-        run: pip install -r docs/requirements.txt
+      - name: Check links, options and numbers
+        run: node docs/check.mjs
 
       - uses: actions/configure-pages@v6
 
-      # CI is set by GitHub Actions, which is what switches social cards on.
-      - name: Build (strict)
-        run: mkdocs build --strict
-
-      # mkdocs writes to site/ by default; that is what gets published.
+      # build.mjs writes to site/ by default; that is what gets published.
       - name: Upload the built site
         uses: actions/upload-pages-artifact@v5
         with:

@@ -1,0 +1,12 @@
+{
+ "machine": "Mac mini M4, 16 GB of memory, 4 threads",
+ "real": [
+  {"command": "classify", "what": "5 genomes, 3,707 markers", "seconds": 0.10, "mb": 92},
+  {"command": "predict", "what": "5 genomes, model of 50", "seconds": 0.26, "mb": 198},
+  {"command": "train", "what": "10 genomes", "seconds": 0.61, "mb": 302},
+  {"command": "train", "what": "50 genomes", "seconds": 55.03, "mb": 1381},
+  {"command": "split-fastq", "what": "1 million reads", "seconds": 1.45, "mb": 26},
+  {"command": "split-fastq", "what": "8.5 million reads", "seconds": 10.46, "mb": 26},
+  {"command": "match", "what": "1 million reads, 20 genomes", "seconds": 78.11, "mb": 4606}
+ ]
+}

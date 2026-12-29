@@ -110,7 +110,7 @@ Everything lives at **[pathogenomics-lab.github.io/pathotypr](https://pathogenom
 | [Output files](https://pathogenomics-lab.github.io/pathotypr/output-files/) | Every column of every file |
 | [Desktop GUI](https://pathogenomics-lab.github.io/pathotypr/gui/) | The app, and building it |
 | [Algorithms](https://pathogenomics-lab.github.io/pathotypr/algorithms/) | How each module works |
-| [Benchmarks](https://pathogenomics-lab.github.io/pathotypr/benchmarks/) | Speed, memory and tool comparison |
+| [Benchmarks](https://pathogenomics-lab.github.io/pathotypr/benchmarks/) | Speed and memory, also next to fastlin |
 | [FAQ](https://pathogenomics-lab.github.io/pathotypr/faq/) | Common problems |
 
 ## Citation

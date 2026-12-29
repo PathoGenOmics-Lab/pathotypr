@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 const { validateMarkerTsv, renderComment } = require("./validate-marker-tsv.js");
 
-// Every case below is taken from docs/marker_format.md, so the validator and the
+// Every case below is taken from docs/pages/marker_format.md, so the validator and the
 // documentation cannot drift apart without a test failing.
 const fence = (tsv) => "some prose\n\n```text\n" + tsv + "\n```\n\nmore prose";
 
@@ -93,7 +93,7 @@ test("a non-ACGT allele is reported", () => {
 });
 
 test("annotations without the empty separator column are flagged", () => {
-  // docs/marker_format.md calls this the mistake most people make: the trailing
+  // docs/pages/marker_format.md calls this the mistake most people make: the trailing
   // cells are swallowed into the hierarchy and gene/mutation are never set.
   const r = validateMarkerTsv(
     fence(
