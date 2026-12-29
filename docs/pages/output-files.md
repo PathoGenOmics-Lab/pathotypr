@@ -24,8 +24,8 @@ The names start with what you wrote in `-o`. With `-o lineage`, the summary is `
 | `major_lineage` | The answer: a lineage, or the [resistance](/classify/#resistance) |
 | `undetermined` | How many markers could not be read |
 | `undetermined:count` | The same number for each lineage or each drug |
-| `mixture` | If one lineage explains all the markers |
-| `mixture_evidence` | Why, when it does not |
+| `mixture` | Whether one lineage explains every marker the sample could read |
+| `mixture_evidence` | Why, when it does not, and how far the panel could look when nothing was found |
 
 `Unclassified` in `major_lineage` means that no lineage has markers present.
 
@@ -52,10 +52,14 @@ The markers of a single strain all agree. In a sample with two strains they do n
 
 | `mixture` | What it means |
 |---|---|
-| `clonal` | One lineage explains all the markers |
+| `single_lineage` | One lineage explains every marker the sample could read |
 | `possible_mixture` | There are signs of another lineage, but few. It can also be a little DNA from another sample |
 | `mixture` | There are two lineages, each one with its own markers |
 | empty | There is nothing to compare: it is a resistance panel, or no marker is present |
+
+:::warn `single_lineage` is not the same as one strain.
+It says that one lineage accounts for every marker that was read, and two strains of a lineage the panel does not divide any further satisfy that just as well. `mixture_evidence` carries a `panel_reach` saying how far the panel could look, and [the whole genome scan](/split-fastq/#whole-genome-mixture) asks the question of every position instead.
+:::
 
 {{figure mixture|The same panel in four samples. The markers of L2 rise together when there are more reads of L2.}}
 
@@ -73,6 +77,7 @@ Each reason has the lineage and the numbers behind it.
 | `partial_lineage=L2(5/41,unread=3)` | Another lineage has some of its markers present, 5 of 41, and 3 could not be read |
 | `subthreshold_allele=L2;L2.2(4/10,20.2%)` | The reads have changes of another lineage, but too few to call them. It is 4 markers of 10, and 20.2% of the reads. Only in `split-fastq` |
 | `both_alleles=L4;L4.9(6/6)` | The genome has both bases at the markers of a lineage, as when two strains are in the same assembly |
+| `panel_reach=L4;L4.9(below=0)` | Nothing was found, and this is how far the panel could look: the lineage the sample came down on, and how many markers it has below it. `below=0` means the panel does not divide it any further, so two strains of it look like one |
 | `incomplete_call=L4;L4.3(4 present,6 absent)` | The lineage of the answer does not have all its own markers |
 
 ### The limits {#mixture-limits}

@@ -37,13 +37,17 @@ function flask(x, y, h, share, when) { // a tube with the two strains, each one 
 export function mixture(data) {
   restart(900);
   const pw = 372, ph = 188, left = 54, top = 92, gapX = 62, gapY = 112, W = left + 2 * pw + gapX + 16;
-  const states = { clonal: ['green', 'green-bg'], possible_mixture: ['amber', 'amber-bg'], mixture: ['red', 'red-bg'] };
+  // `single_lineage` is what the program says now: one lineage explains every marker the
+  // sample could read, which is not the same as there being one strain.
+  const states = { single_lineage: ['green', 'green-bg'], clonal: ['green', 'green-bg'], possible_mixture: ['amber', 'amber-bg'], mixture: ['red', 'red-bg'] };
   let b = '';
   data.runs.forEach((run, i) => {
     const x0 = left + (i % 2) * (pw + gapX), y0 = top + Math.floor(i / 2) * (ph + gapY), when = i * 380;
     const X = p => x0 + (p / data.bases) * pw, Y = v => y0 + ph - (v / 100) * ph;
     b += flask(x0 + 3, y0 - 72, 56, run.share / 100, when) + text(x0 + 36, y0 - 51, run.share ? `${run.share}% of the reads from L2` : 'Only L4', { size: 17, weight: 700 });
-    const state = run.summary.mixture, [ink, bg] = states[state], w = monoWidth(state, 13) + 24, p = pen();
+    const state = run.summary.mixture;
+    if (!states[state]) throw new Error(`the program answered ${state}, and the figure has no colour for it`);
+    const [ink, bg] = states[state], w = monoWidth(state, 13) + 24, p = pen();
     b += moves(enter('stamp', when + 1150, { x: x0 + pw - w / 2, y: y0 - 26 }), p.flat([[x0 + pw - w, y0 - 39], [x0 + pw, y0 - 39], [x0 + pw, y0 - 14], [x0 + pw - w, y0 - 14]], { fill: bg, w: 1.5 }).done() + text(x0 + pw - w / 2, y0 - 22, state, { size: 13, weight: 700, font: 'mono', anchor: 'middle', fill: ink }));
     b += text(x0 + 36, y0 - 27, `Called: ${run.summary.major_lineage === 'Unclassified' ? 'no lineage' : run.summary.major_lineage}`, { size: 13.5, fill: 'mute' });
     b += rect(x0, Y(100), pw, Y(95) - Y(100), { r: 0, fill: 'green-bg' });
