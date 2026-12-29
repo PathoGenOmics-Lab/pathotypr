@@ -6,7 +6,7 @@ lead: Every command, with windows and buttons. Drop your files, press Run, and l
 
 ## 1. Load the panels {#data}
 
-{{app load|The first window. The menu on the left has one line for each command. These pictures are of the published app, which does not have `lof` yet. The genomes in them are invented.}}
+{{app load|The first window. The menu on the left has one line for each command. The pictures of this page are of the app built from the source code, and the genomes in them are invented.}}
 
 The app downloads the panels and the model from [Zenodo](https://doi.org/10.5281/zenodo.19210043). It always takes the newest version, and it puts each file in its place.
 
@@ -20,7 +20,7 @@ The app downloads the panels and the model from [Zenodo](https://doi.org/10.5281
 You can load the two panels. The app runs both, and it keeps their results apart.
 
 :::note The red button also changes some options.
-It turns on **Nested Classification** in Classify, it uses 4 threads, and it sets the k-mer size of Split FASTQ to 21. The command line uses 31. To compare the two, write the same number in both.
+It turns on **Nested Classification** in Classify and it uses 4 threads. The k-mer sizes it writes are the ones the command line uses, 31 for Classify, Split FASTQ and Match.
 :::
 
 ## 2. Run your samples {#run}
@@ -42,7 +42,7 @@ If you drop a file outside the boxes, the app looks at its extension. When it co
 
 ## 3. Look at the results {#results}
 
-Every command but train ends with a table and charts. **View Results** opens the table, and **Visualize** opens the charts.
+Every command but train ends with a table and plots. **View Results** opens the table, and **Visualize** opens the plots.
 
 {{app table|The markers of each genome. With two panels, there is a tab for each one.}}
 
@@ -50,13 +50,21 @@ Click on the name of a column to sort by it. **Copy Filtered TSV** copies the ro
 
 ### The lineages {#lineages}
 
-{{app lineages|Twelve genomes. Each lineage has its colour of [mycolorsTB](https://github.com/PathoGenOmics-Lab/mycolorsTB).}}
+{{app lineages|Twelve genomes on the tree of the complex. Each lineage has its colour of [mycolorsTB](https://github.com/PathoGenOmics-Lab/mycolorsTB).}}
+
+Classify and Split FASTQ draw the complex as a tree, with every sample on the tip its markers read and the lineages the run did not see left grey. A sample carrying a graded resistance marker has a collar, and one that looks like more than one strain is split in two. Above it, a line says how many samples there are, how many lineages they read into, and how many carry a resistance marker.
 
 ### The resistance {#resistance}
 
 {{app resistance|A row for each sample and a column for each drug. The grades are the ones of the WHO catalogue.}}
 
 An empty cell means that no marker was found. It does not mean that the sample is susceptible: some markers may not have been read. See [the markers that could not be read](/output-files/#undetermined).
+
+Above the matrix, the resistance tab draws each change the catalogue grades 1 or 2 on the coding sequence it sits in, with the samples that carry it as dots below. Efflux and PPE loci are grouped apart, because the catalogue files them under `OTHER` and they are not a drug call.
+
+### Gene loss {#gene-loss}
+
+**Gene Loss** writes one row for each gene of each sample. The verdict and whether the catalogue counts it as resistance come first, each with a badge, and **Visualize** draws what the genes came out as, one small chart for each drug, and the genes that broke most often. [All about `lof`](/lof/).
 
 ### A change in its gene {#gene}
 
@@ -70,7 +78,7 @@ They are the same ones that the command line writes, and [Files you get](/output
 
 ## Your genomes stay on your computer {#private}
 
-The app uses the internet to download the panels and the model, and to load the library that draws the charts. It never sends your files. Without internet, drop your own panel and reference on their boxes. Everything works but the charts.
+The app uses the internet for one thing: downloading the panels and the model from Zenodo when you press one of those buttons. It never sends your files, and nothing else of it leaves the computer: the font and the library that draws the plots travel inside the app. Without internet, drop your own panel and reference on their boxes and everything works.
 
 ## The same options as the command line {#options}
 
@@ -91,6 +99,13 @@ The app uses the internet to download the panels and the model, and to load the 
 | **Min Alt %** | `--min-alt-percent` |
 | **Paired-End** | `--paired` |
 | **Minimum k-mer count** | `--min-kmer-count` |
+| **Mixture beyond the panel** | `--whole-genome-mixture` |
+| **Gene Table TSV** | `-g`, `--genes` |
+| **Anchor Length** | `--kmer-size` of `lof` |
+| **Step** | `--step` |
+| **Anchors Read** | `--min-read` |
+| **Reads per Pair** | `--min-reads` |
+| **Agreement** | `--min-share` |
 | **Test Split** | `--test-split` |
 | **CV Folds** | `--cv-folds` |
 | **Max Depth** | `--max-depth` |

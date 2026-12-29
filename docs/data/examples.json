@@ -141,8 +141,8 @@
      "L2",
      "0",
      "",
-     "clonal",
-     ""
+     "single_lineage",
+     "panel_reach=L2(below=1,read=1)"
     ],
     [
      "sample_B",
@@ -150,8 +150,8 @@
      "L4",
      "0",
      "",
-     "clonal",
-     ""
+     "single_lineage",
+     "panel_reach=L4;L4.9(below=0)"
     ],
     [
      "sample_C",
@@ -159,8 +159,8 @@
      "L4",
      "2",
      "L4:2",
-     "clonal",
-     ""
+     "single_lineage",
+     "panel_reach=L4(below=2,read=0)"
     ]
    ]
   },
@@ -215,8 +215,8 @@
      "L2;L2.2",
      "0",
      "",
-     "clonal",
-     ""
+     "single_lineage",
+     "panel_reach=L2;L2.2(below=0)"
     ],
     [
      "sample_B",
@@ -224,8 +224,8 @@
      "L4;L4.9",
      "0",
      "",
-     "clonal",
-     ""
+     "single_lineage",
+     "panel_reach=L4;L4.9(below=0)"
     ],
     [
      "sample_C",
@@ -233,8 +233,8 @@
      "L4",
      "2",
      "L4:2",
-     "clonal",
-     ""
+     "single_lineage",
+     "panel_reach=L4(below=2,read=0)"
     ]
    ]
   },
@@ -501,8 +501,8 @@
      "L2",
      "0",
      "",
-     "clonal",
-     ""
+     "single_lineage",
+     "panel_reach=L2(below=1,read=1)"
     ],
     [
      "sample_B",
@@ -510,8 +510,8 @@
      "L4",
      "0",
      "",
-     "clonal",
-     ""
+     "single_lineage",
+     "panel_reach=L4(below=1,read=1)"
     ],
     [
      "sample_C",
@@ -519,8 +519,8 @@
      "L4",
      "1",
      "L4:1",
-     "clonal",
-     ""
+     "single_lineage",
+     "panel_reach=L4(below=1,read=0)"
     ]
    ]
   },
@@ -2084,8 +2084,8 @@
      "major_lineage": "L4",
      "undetermined": "0",
      "undetermined:count": "",
-     "mixture": "clonal",
-     "mixture_evidence": ""
+     "mixture": "single_lineage",
+     "mixture_evidence": "panel_reach=L4;L4.9(below=0)"
     }
    },
    {
