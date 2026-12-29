@@ -2027,6 +2027,55 @@
             </svg>
             View Results
           </button>
+
+          <!-- Visualization Button -->
+          <button class="btn-visualize hidden" id="lof-visualize-btn" data-category="genotyping">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 20V10"/>
+              <path d="M12 20V4"/>
+              <path d="M6 20v-6"/>
+            </svg>
+            Visualize
+          </button>
+
+          <!-- Visualization Panel -->
+          <div class="visualization-panel hidden" id="lof-visualization" data-category="genotyping">
+            <div class="visualization-header">
+              <div class="visualization-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/>
+                </svg>
+                <h3>Gene Loss Profile</h3>
+              </div>
+              <div class="visualization-actions">
+                <button class="btn-fullscreen-viz" title="Fullscreen" aria-label="Toggle fullscreen">
+                  <svg class="icon-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+                  </svg>
+                  <svg class="icon-collapse hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M4 14h6v6m10-10h-6V4m0 6l7-7M3 21l7-7"/>
+                  </svg>
+                </button>
+                <button class="btn-close-viz" title="Close">&times;</button>
+              </div>
+            </div>
+            <div class="visualization-content">
+              <p class="lof-headline"></p>
+              <div class="chart-container lof-chart-container">
+                <div class="chart-wrapper chart-donut">
+                  <canvas id="lof-donut-chart" aria-label="Gene loss verdicts"></canvas>
+                </div>
+                <div class="chart-legend lof-verdict-legend" id="lof-chart-legend"></div>
+              </div>
+              <section class="lof-drugs">
+                <h4>By drug, sample by sample</h4>
+                <div class="chart-legend lof-drug-legend" id="lof-drug-legend"></div>
+                <div class="lof-drug-grid" id="lof-drug-charts"></div>
+                <p class="lof-drug-empty hidden" id="lof-drug-empty"></p>
+              </section>
+              <section class="lof-broken hidden" id="lof-broken-genes"></section>
+            </div>
+          </div>
         </section>
 
       <!-- Sticky Footer with Run Button -->

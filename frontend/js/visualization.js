@@ -4,6 +4,7 @@
 
 import { lineageColors, fallbackColors, TIMING } from './config.js';
 import { getPanelResultsData, initToolCharts, setToolChart, destroyToolCharts, getToolCharts } from './state.js';
+import { renderGeneLossCharts } from './lof-charts.js';
 import { logMessage } from './console.js';
 import { escapeHtml } from './utils.js';
 import { readFastaRange, readTextFile } from './tauri.js';
@@ -353,6 +354,8 @@ export function setupAllVisualizations() {
   setupToolVisualization('predict', 'Prediction Distribution', 'prediction');
   setupToolVisualization('splitfq', 'Genotype Distribution', 'major_lineage');
   setupToolVisualization('match', 'Reference Distribution', 'best_match');
+  // Gene loss draws its own charts, so it takes none of the generic controls.
+  setupToolVisualization('lof', 'Gene Loss Profile', 'verdict', { generic: false });
 }
 
 function ensureVisualizationControls(vizPanel, toolId) {
@@ -6756,14 +6759,16 @@ function renderGenomicTrack(toolId, data) {
 /**
  * Setup visualization for a specific tool
  */
-function setupToolVisualization(toolId, title, columnName) {
+function setupToolVisualization(toolId, title, columnName, { generic = true } = {}) {
   const vizBtn = document.getElementById(`${toolId}-visualize-btn`);
   const vizPanel = document.getElementById(`${toolId}-visualization`);
   const closeBtn = vizPanel?.querySelector('.btn-close-viz');
   const fullscreenBtn = vizPanel?.querySelector('.btn-fullscreen-viz');
-  ensureVisualizationControls(vizPanel, toolId);
-  ensureVisualizationInsights(vizPanel, toolId);
-  ensureSingleSampleSummary(vizPanel, toolId);
+  if (generic) {
+    ensureVisualizationControls(vizPanel, toolId);
+    ensureVisualizationInsights(vizPanel, toolId);
+    ensureSingleSampleSummary(vizPanel, toolId);
+  }
 
   // Initialize charts storage
   initToolCharts(toolId);
@@ -7029,6 +7034,16 @@ function setVisualizationTitle(toolId, title) {
 function renderVisualization(toolId, columnName) {
   const data = getPanelResultsData(`${toolId}-results`);
   if (!data) return;
+
+  // One row per gene and per genome: counting samples per category says nothing
+  // about it, so gene loss draws its own and stops here.
+  if (toolId === 'lof') {
+    destroyToolCharts(toolId);
+    if (!renderGeneLossCharts(toolId, data)) {
+      setChartEmptyState(toolId, 'This table has no verdict column to chart');
+    }
+    return;
+  }
 
   const drCalls = buildDrCallSummary(data, columnName);
   const counts = drCalls ? drCalls.counts : parseToolData(data, columnName);
