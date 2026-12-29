@@ -45,6 +45,8 @@ pub mod mixture;
 pub mod model;
 pub mod paired_end;
 pub mod resistance;
+pub mod interpret;
+pub mod rules;
 pub mod sparse_tree;
 pub mod split_kmer;
 pub mod vectorizer;
