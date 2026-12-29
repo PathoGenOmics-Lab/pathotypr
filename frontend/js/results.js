@@ -196,6 +196,8 @@ function buildQuickFilterOptions(data) {
     'best_match',
     'classification',
     'genotype',
+    // What a gene came out as: the chips then filter the gene loss table by it.
+    'verdict',
     'result',
     'call'
   ]);
@@ -610,6 +612,9 @@ export function setupResultsModal() {
   setupInlineResultsViewer('classify-results');
   setupInlineResultsViewer('splitfq-results');
   setupInlineResultsViewer('match-results');
+  // Without this the Gene Loss viewer had no handlers at all: its search box,
+  // its Close button and its fullscreen did nothing.
+  setupInlineResultsViewer('lof-results');
 }
 
 /**
@@ -866,20 +871,23 @@ export function showInlineResults(panelId, outputPath, tsvContent, inputFiles = 
   let headers = lines[0].split('\t');
   let rows = lines.slice(1).map(line => line.split('\t'));
 
-  // Add "File" column with input filename if provided
+  // Add a "File" column, but only where it can be right. One file means every
+  // row came from it; as many rows as files means row i came from file i. With
+  // more rows than files, which is every table that holds several rows per
+  // genome, the old row-by-row mapping named the wrong file from the second row
+  // on and repeated the first one after that.
   if (inputFiles) {
-    // Normalize to array and extract just filenames
-    const files = Array.isArray(inputFiles) ? inputFiles : [inputFiles];
+    const files = (Array.isArray(inputFiles) ? inputFiles : [inputFiles]).filter(Boolean);
     const fileNames = files.map(f => getFileName(f));
-
-    // Add File column at the beginning
-    headers = ['File', ...headers];
-    rows = rows.map((row, idx) => {
-      // Use corresponding filename or first one if single file for all rows
-      const fileName = fileNames.length === 1 ? fileNames[0] : (fileNames[idx] || fileNames[0]);
-      return [fileName, ...row];
-    });
+    const oneFile = fileNames.length === 1;
+    const oneRowEach = fileNames.length > 1 && fileNames.length === rows.length;
+    if (oneFile || oneRowEach) {
+      headers = ['File', ...headers];
+      rows = rows.map((row, idx) => [oneFile ? fileNames[0] : fileNames[idx], ...row]);
+    }
   }
+
+  ({ headers, rows } = frontGeneLossAnswer(headers, rows));
 
   rows = ensureRowsHaveSourceIndex(rows);
 
@@ -1037,6 +1045,9 @@ function renderTableBody(viewer, rows, globalFilter = '', rowOffset = 0, emptyMe
 
   // Detect confidence column for row-level quality highlighting (predict panel).
   const confColIdx = detectConfidenceColumn(viewer, data);
+  // Gene loss: the row the reader opened the table for is the one where a gene
+  // lost its function, and more so where that counts as resistance.
+  const lof = detectGeneLossColumns(data);
 
   tbody.innerHTML = rows.map((row, idx) => {
     const classes = [];
@@ -1050,18 +1061,76 @@ function renderTableBody(viewer, rows, globalFilter = '', rowOffset = 0, emptyMe
         else if (confVal < 0.7) classes.push('row-low-confidence');
       }
     }
+    const verdict = lof.verdict >= 0 ? String(row[lof.verdict] ?? '').trim().toLowerCase() : '';
+    const byRule = lof.rule >= 0 && String(row[lof.rule] ?? '').trim().toLowerCase() === 'yes';
+    if (byRule) classes.push('row-resistant');
+    else if (LOST_FUNCTION.has(verdict)) classes.push('row-lost-function');
     return `<tr
       data-row-index="${rowOffset + idx}"
       data-source-row-index="${normalizeSourceRowIndex(row?.__sourceRowIndex)}"
       class="${classes.join(' ')}"
-    >${row.map(cell => {
-      const escaped = escapeHtml(cell ?? '');
+    >${row.map((cell, colIdx) => {
+      let body = escapeHtml(cell ?? '');
+      if (colIdx === lof.verdict) {
+        const kind = LOST_FUNCTION.has(verdict) ? 'lost' : READ_AND_WHOLE.has(verdict) ? 'intact' : 'unread';
+        body = markCell(cell, byRule ? 'resistant' : kind) ?? body;
+      } else if (colIdx === lof.rule && String(cell ?? '').trim().toLowerCase() === 'yes') {
+        body = markCell('resistant', 'resistant') ?? body;
+      }
       const matchClass = lowerFilter && String(cell || '').toLowerCase().includes(lowerFilter)
         ? ' class="filter-match"'
         : '';
-      return `<td${matchClass}>${escaped}</td>`;
+      return `<td${matchClass}>${body}</td>`;
     }).join('')}</tr>`;
   }).join('');
+}
+
+/**
+ * The gene loss table ends with the columns a reader opens it for: the verdict
+ * and whether the catalogue counts it as resistance, behind eight columns of
+ * working. They move to the front, where the eye lands, and nothing is dropped.
+ */
+function frontGeneLossAnswer(headers, rows) {
+  const at = name => headers.findIndex(h => String(h || '').trim().toLowerCase() === name);
+  const verdict = at('verdict');
+  const rule = at('resistant_by_rule');
+  if (verdict === -1 || rule === -1) return { headers, rows };
+
+  const gene = at('gene');
+  const after = gene === -1 ? 0 : gene + 1;
+  const moved = [verdict, rule];
+  const order = [];
+  headers.forEach((_, i) => {
+    if (i === after) order.push(...moved);
+    if (!moved.includes(i)) order.push(i);
+  });
+  if (after >= headers.length) order.push(...moved);
+
+  return {
+    headers: order.map(i => headers[i]),
+    rows: rows.map(row => order.map(i => row[i])),
+  };
+}
+
+/** The verdicts that are a loss of function, as the program writes them. */
+const LOST_FUNCTION = new Set(['frameshift', 'premature_stop', 'start_lost', 'no_stop_codon', 'gene_deleted']);
+const READ_AND_WHOLE = new Set(['no_length_change', 'length_only_no_change', 'in_frame_indel']);
+
+/**
+ * Where the gene loss table says a gene is broken and whether the catalogue
+ * counts it as resistance. Returns -1s for any other table.
+ */
+function detectGeneLossColumns(data) {
+  const headers = Array.isArray(data?.headers) ? data.headers : [];
+  const at = name => headers.findIndex(h => String(h || '').trim().toLowerCase() === name);
+  return { verdict: at('verdict'), rule: at('resistant_by_rule') };
+}
+
+/** The badge a verdict or a yes/no answer wears in the table. */
+function markCell(value, kind) {
+  const label = String(value ?? '').trim();
+  if (!label) return null;
+  return `<span class="cell-mark cell-mark-${kind}">${escapeHtml(label.replace(/_/g, ' '))}</span>`;
 }
 
 /** Detect the Confidence column index for predict-panel result tables. Returns -1 if not applicable. */

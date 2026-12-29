@@ -173,14 +173,17 @@ export function setToolChart(toolId, chartType, chart) {
   state.toolCharts[toolId][chartType] = chart;
 }
 
+// Every chart a tool stored, whatever it is called. Naming only `donut` and
+// `bar` here left any other chart alive on its canvas, which is a leak and
+// makes Chart.js refuse the canvas the next time round.
 export function destroyToolCharts(toolId) {
-  if (state.toolCharts[toolId]?.donut) {
-    state.toolCharts[toolId].donut.destroy();
-    state.toolCharts[toolId].donut = null;
-  }
-  if (state.toolCharts[toolId]?.bar) {
-    state.toolCharts[toolId].bar.destroy();
-    state.toolCharts[toolId].bar = null;
+  const charts = state.toolCharts[toolId];
+  if (!charts) return;
+  for (const key of Object.keys(charts)) {
+    if (charts[key] && typeof charts[key].destroy === 'function') {
+      charts[key].destroy();
+    }
+    charts[key] = null;
   }
 }
 

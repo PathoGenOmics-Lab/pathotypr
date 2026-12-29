@@ -6756,6 +6756,93 @@ body.track-expanded-open {
 .row-low-confidence { background-color: rgba(255, 193, 7, 0.08); }
 .row-very-low-confidence { background-color: rgba(220, 53, 69, 0.08); }
 
+/* A gene that lost its function in a gene the catalogue grades 1 or 2 is the
+   row the reader opened the table for, so it is marked in the row and in the
+   cell, never by colour alone. */
+.row-resistant { background-color: rgba(220, 38, 38, 0.09); }
+.row-resistant:hover { background-color: rgba(220, 38, 38, 0.14); }
+.row-lost-function { background-color: rgba(234, 88, 12, 0.07); }
+.cell-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px 2px 6px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.cell-mark::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.cell-mark-resistant { background: rgba(220, 38, 38, 0.14); color: #b91c1c; }
+.cell-mark-lost { background: rgba(234, 88, 12, 0.14); color: #c2410c; }
+.cell-mark-unread { background: rgba(161, 161, 170, 0.18); color: #52525b; }
+.cell-mark-intact { background: rgba(20, 184, 166, 0.14); color: #0f766e; }
+[data-theme="dark"] .cell-mark-resistant { background: rgba(220, 38, 38, 0.22); color: #fca5a5; }
+[data-theme="dark"] .cell-mark-lost { background: rgba(234, 88, 12, 0.22); color: #fdba74; }
+[data-theme="dark"] .cell-mark-unread { background: rgba(161, 161, 170, 0.22); color: #d4d4d8; }
+[data-theme="dark"] .cell-mark-intact { background: rgba(20, 184, 166, 0.22); color: #5eead4; }
+[data-theme="dark"] .row-resistant { background-color: rgba(220, 38, 38, 0.16); }
+[data-theme="dark"] .row-lost-function { background-color: rgba(234, 88, 12, 0.12); }
+
+/* ==========================================================================
+   Gene Loss charts
+   ========================================================================== */
+
+.lof-headline {
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--bg-secondary, rgba(127, 127, 127, 0.08));
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+.lof-chart-container { display: grid; grid-template-columns: 260px 1fr; gap: 28px; align-items: start; min-height: 0; }
+.lof-chart-container .chart-wrapper { height: 260px; padding: 10px; }
+.lof-verdict-legend { margin-top: 6px; justify-content: flex-start; align-content: flex-start; }
+.lof-drugs { margin-top: 28px; }
+.lof-drugs h4 { margin: 0 0 10px; font-size: 15px; color: var(--text-primary); }
+.lof-drug-legend { margin: 0 0 14px; justify-content: flex-start; }
+.lof-drug-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
+.lof-drug-card {
+  margin: 0;
+  padding: 12px 10px 14px;
+  border: 1px solid var(--border-color, rgba(127, 127, 127, 0.25));
+  border-radius: 12px;
+  text-align: center;
+}
+.lof-drug-card.has-resistance { border-color: rgba(220, 38, 38, 0.55); }
+.lof-drug-card figcaption { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.lof-drug-name { font-weight: 700; font-size: 13.5px; color: var(--text-primary); }
+.lof-drug-count { font-size: 11.5px; color: var(--text-secondary, #71717a); }
+.lof-drug-canvas { height: 118px; display: flex; align-items: center; justify-content: center; }
+.lof-drug-empty { font-size: 13px; color: var(--text-secondary, #71717a); }
+.lof-broken { margin-top: 26px; }
+.lof-broken h4 { margin: 0 0 10px; font-size: 15px; color: var(--text-primary); }
+.lof-gene-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.lof-gene-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(220, 38, 38, 0.12);
+  color: var(--text-primary);
+  font-size: 12.5px;
+}
+.lof-gene-chip b { font-weight: 700; opacity: 0.75; }
+@media (max-width: 760px) {
+  .lof-chart-container { grid-template-columns: 1fr; }
+  .lof-drug-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+}
+
 /* ==========================================================================
    Drug-resistance profile, lineage levels and allele-fraction distribution
    ========================================================================== */
