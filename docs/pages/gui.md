@@ -44,6 +44,8 @@ If you drop a file outside the boxes, the app looks at its extension. When it co
 
 Every command but train ends with a table and plots. **View Results** opens the table, and **Visualize** opens the plots.
 
+The table opens under a line that says what the run found, with the figures beside it: how many samples there are, what most of them were called, how many look like more than one strain and how many markers could not be read. A run of `lof` says instead how many samples carry a loss of function that the catalogue counts as resistance. **See the plots** goes from there to the plots.
+
 {{app table|The markers of each genome. With two panels, there is a tab for each one.}}
 
 Click on the name of a column to sort by it. **Copy Filtered TSV** copies the rows that you see, ready to paste in a spreadsheet. The button with a folder shows you where the files are.

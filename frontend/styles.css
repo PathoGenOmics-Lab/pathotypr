@@ -3259,6 +3259,85 @@ svg {
   }
 }
 
+/* ==========================================================================
+   What the run found, at the head of its table
+   ========================================================================== */
+
+.run-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-input);
+}
+.run-summary-line {
+  flex: 1 1 320px;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.run-summary-line b { color: var(--text-primary); font-weight: 700; }
+.run-summary-tiles { display: flex; flex-wrap: wrap; gap: 8px; }
+.run-tile {
+  min-width: 78px;
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-card);
+  text-align: left;
+}
+.run-tile b {
+  display: block;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.run-tile span {
+  display: block;
+  margin-top: 1px;
+  font-size: 11px;
+  letter-spacing: 0.01em;
+  color: var(--text-muted);
+}
+/* The kinds say what the figure is, and the word under it says it too: a tile
+   never carries its meaning in the colour alone. */
+.run-tile-call b { color: var(--primary); }
+.run-tile-alert { border-color: rgba(220, 38, 38, 0.45); background: rgba(220, 38, 38, 0.06); }
+.run-tile-alert b { color: #b91c1c; }
+.run-tile-warn { border-color: rgba(217, 119, 6, 0.45); background: rgba(217, 119, 6, 0.07); }
+.run-tile-warn b { color: #b45309; }
+.run-tile-calm { border-color: rgba(5, 150, 105, 0.4); background: rgba(5, 150, 105, 0.06); }
+.run-tile-calm b { color: #047857; }
+.run-summary-plots {
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.run-summary-plots:hover { background: var(--bg-sidebar-item-hover); border-color: var(--text-muted); }
+[data-theme="dark"] .run-tile-alert { background: rgba(220, 38, 38, 0.16); }
+[data-theme="dark"] .run-tile-alert b { color: #fca5a5; }
+[data-theme="dark"] .run-tile-warn { background: rgba(217, 119, 6, 0.16); }
+[data-theme="dark"] .run-tile-warn b { color: #fcd34d; }
+[data-theme="dark"] .run-tile-calm { background: rgba(5, 150, 105, 0.16); }
+[data-theme="dark"] .run-tile-calm b { color: #6ee7b7; }
+@media (max-width: 760px) {
+  .run-summary { padding: 13px 14px; gap: 8px 12px; }
+  .run-summary-line { font-size: 14px; flex-basis: 100%; }
+  .run-tile { min-width: 70px; padding: 6px 11px; }
+  .run-tile b { font-size: 17px; }
+}
+
 .results-viewer.hidden {
   display: none;
 }

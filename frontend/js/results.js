@@ -3,6 +3,7 @@
 // ============================================================================
 
 import { TIMING } from './config.js';
+import { renderRunSummary } from './run-summary.js';
 import {
   setLastOutputPath,
   setPanelResultsData,
@@ -925,6 +926,8 @@ export function showInlineResults(panelId, outputPath, tsvContent, inputFiles = 
   };
   panelData.quickFilterOptions = buildQuickFilterOptions(panelData);
   setPanelResultsData(viewerId, panelData);
+  // What the run found, said at the head of its own table.
+  renderRunSummary(viewer, panelId, panelData);
   renderQuickFilterChips(viewer, panelData);
   renderSelectedRowDetail(viewer, panelData);
 
