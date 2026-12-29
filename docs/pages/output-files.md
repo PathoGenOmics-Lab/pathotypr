@@ -9,7 +9,7 @@ lead: Open the summary first. The other tables tell you which markers are behind
 
 The names start with what you wrote in `-o`. With `-o lineage`, the summary is `lineage_summary.tsv`.
 
-[predict](#predict) and [match](#match) write one table, and [train](#train) writes the model and two lists of k-mers. With `--excel` each table is also written as an Excel file, except in `train`.
+[predict](#predict), [match](#match) and [lof](#lof) write their own tables, and [train](#train) writes the model and two lists of k-mers. With `--excel` each table is also written as an Excel file, except in `train`.
 
 ## The summary {#summary}
 
@@ -149,6 +149,14 @@ A change inside a codon hides its neighbours. So a resistant sample often has so
 | `Best_Match_Reference` | The name of the closest genome |
 | `Shared_Kmer_Fraction` | Share of the k-mers of the reads that it has, from 0 to 1 |
 | `Query_Kmers` | How many k-mers of the reads were compared |
+
+## lof {#lof}
+
+`_lof.tsv` has one row for each gene of each genome, with the verdict and why:
+
+{{table genes only=genome,gene,anchors_read,anchors_total,net_change,verdict,resistant_by_rule,read_from}}
+
+`_lof_segments.tsv` says where the changes are. The columns and the verdicts are explained on [the page of lof](/lof/#outputs).
 
 ## train {#train}
 

@@ -175,6 +175,93 @@ def first_page(run, app):
     return [[n, lineages[n], drugs[n]] for n in samples]
 
 
+def genes(run, folder):
+    """Two invented genes, and one thing done to them in each of five genomes. The page of lof shows what it says of each."""
+    folder.mkdir(parents=True, exist_ok=True)
+    rng, size = random.Random(20261231), 4000
+    base = [rng.choice('ACGT') for _ in range(size)]
+    sense = [c for c, a in AMINO.items() if a != '*']
+    # name, first base, codons, strand, drug, grade
+    table_ = [('geneK', 801, 200, '+', 'INH', 1), ('geneP', 2401, 150, '-', 'PZA', 1)]
+    for _, start, codons, strand, *_ in table_:
+        text = ''.join(['ATG'] + [rng.choice(sense) for _ in range(codons - 2)] + ['TAA'])
+        base[start - 1:start - 1 + len(text)] = list(text if strand == '+' else rc(text))
+    ref = ''.join(base)
+    write_fasta(folder / 'reference.fasta', [('invented_reference', ref)])
+    (folder / 'genes.tsv').write_text('gene\tstart\tend\tstrand\tdrug\tgrade\n' + ''.join(
+        f'{n}\t{s}\t{s + 3 * c - 1}\t{d}\t{drug}\t{g}\n' for n, s, c, d, drug, g in table_))
+
+    def lose(s, pos, n):
+        return s[:pos - 1] + s[pos - 1 + n:]
+
+    def put(s, pos, b):
+        return s[:pos - 1] + b + s[pos - 1 + len(b):]
+
+    k, p = 801, 2850  # the first base of geneK, and the one of geneP, that is read from right to left
+    lost, stop = k + 12 * 30 + 25, 61  # the base that genome_1 lost, between two anchors, and the codon of genome_2 that is a stop
+    long = ''.join(rng.choice('ACGT') for _ in range(1355))
+    made = {
+        'genome_1': lose(ref, lost, 1),
+        'genome_2': lose(put(ref, p - 3 * stop + 1, rc('TAG')), k + 3 * 70, 3),
+        # an IS6110 has 1,355 bases, and the three where it gets in are there twice
+        'genome_3': (lambda s: s[:k + 299] + long + s[k + 296:])(lose(ref, 2401, 450)),
+        'genome_4': put(lose(ref, 2351, 550), k + 1, 'C'),
+        'genome_5': ref,
+    }
+    cut = {'genome_5': 2600}  # the assembly of genome_5 has two contigs, and geneP is in both
+    for n, s in made.items():
+        at = cut.get(n, len(s))
+        write_fasta(folder / f'{n}.fasta', [(f'contig_{i}', x) for i, x in enumerate((s[:at], s[at:]), 1) if x])
+        write_fastq(folder / f'{n}.fastq', n, make_reads(rng, s, 40, 150))
+    (folder / 'genomes.tsv').write_text(''.join(f'{n}\t{n}.fasta\n' for n in made))
+    (folder / 'reads.tsv').write_text(''.join(f'{n}\t{n}.fastq\n' for n in made))
+    run(folder, 'lof', '-l', 'genomes.tsv', '-g', 'genes.tsv', '-r', 'reference.fasta', '-o', 'run1')
+    run(folder, 'lof', '--reads-list', 'reads.tsv', '-g', 'genes.tsv', '-r', 'reference.fasta', '-o', 'run2')
+    said = {}
+    for kind in ('run1', 'run2'):
+        t = table(folder / f'{kind}_lof.tsv')
+        for r in t['rows']:
+            said.setdefault((r[0], r[1]), []).append(r[t['head'].index('verdict')])
+    # what was done, and what the page says that pathotypr answers
+    cases = [
+        ('genome_5', 'geneK', 'Nothing', 'no_length_change', 'length_only_no_change'),
+        ('genome_1', 'geneK', '1 base lost', 'frameshift', 'frameshift'),
+        ('genome_2', 'geneK', '3 bases lost', 'in_frame_indel', 'in_frame_indel'),
+        ('genome_3', 'geneK', '1,358 bases gained, as with an IS6110', 'frameshift', 'undetermined'),
+        ('genome_2', 'geneP', f'A stop at codon {stop} of 150', 'premature_stop', 'length_only_no_change'),
+        ('genome_4', 'geneK', 'The start codon changed', 'start_lost', 'undetermined'),
+        ('genome_3', 'geneP', 'The gene lost, and not one base more', 'gene_deleted', 'undetermined'),
+        ('genome_4', 'geneP', 'The gene lost, with 50 bases on each side', 'undetermined', 'undetermined'),
+        ('genome_5', 'geneP', 'The gene cut between two contigs', 'undetermined', 'length_only_no_change'),
+    ]
+    for genome, gene, what, *expected in cases:
+        assert said[genome, gene] == expected, (genome, gene, what, said[genome, gene])
+    assert len(cases) == len(said) - 1 and said['genome_1', 'geneP'] == ['no_length_change', 'length_only_no_change']
+    # the stretch of geneK that the figure shows: from one anchor to the next one
+    found = table(folder / 'run1_lof.tsv')
+    left = next(int(r[2]) for r in table(folder / 'run1_lof_segments.tsv')['rows'] if r[0] == 'genome_1')
+    # where pathotypr puts the anchors of geneK: one every 30 bases, and one more flush with the end of the gene
+    last = k + 3 * table_[0][2] - 21
+    inner = list(range(k, last + 1, 30)) + ([] if (last - k) % 30 == 0 else [last])
+    total = next(int(r[5]) for r in found['rows'] if r[0] == 'genome_1' and r[1] == 'geneK')
+    assert len(inner) == total, (len(inner), total)
+    assert inner[inner.index(left) + 1] == left + 30 and left + 21 <= lost < left + 30
+    # the codon that stops the protein of geneP in genome_2. That genome is 3 bases shorter before this gene
+    start, codons, shift = table_[1][1], table_[1][2], 3
+    coding = rc(made['genome_2'][start - 1 - shift:start - 1 - shift + 3 * codons])
+    assert len(coding) == 3 * codons and coding[:3] == 'ATG'
+    every = [coding[i:i + 3] for i in range(0, len(coding), 3)]
+    assert [i + 1 for i, c in enumerate(every) if c in ('TAA', 'TAG', 'TGA')] == [stop, codons]
+    return {
+        'tables': {'genes_given': table(folder / 'genes.tsv'), 'genes': found, 'genes_segments': table(folder / 'run1_lof_segments.tsv'),
+                   'genes_reads': table(folder / 'run2_lof.tsv')},
+        'cases': [[what, *expected] for _, _, what, *expected in cases],
+        'figure': {'name': 'geneK', 'genome': 'genome_1', 'other': ['geneP', 'in genome_2'], 'start': k, 'end': k + 3 * table_[0][2] - 1, 'step': 30,
+                   'inner': inner, 'anchors': [left, left + 30], 'bases': ref[left - 1:left + 50], 'lost': lost,
+                   'codons': codons, 'stop': stop, 'stopCodon': every[stop - 1]},
+    }
+
+
 def main():
     binary, work = str(Path(sys.argv[1]).resolve()), Path(sys.argv[2]).resolve()
     toy, mix = work / 'toy', work / 'mixture'
@@ -362,12 +449,17 @@ def main():
     # 6. The genomes of the first page: name, lineage and drugs, as pathotypr wrote them
     out['first_page'] = first_page(run, work / 'app')
 
+    # 7. The genes of the page of lof
+    lof = genes(run, work / 'genes')
+    out['tables'].update(lof.pop('tables'))
+    out['genes'] = lof
+
     DATA.mkdir(exist_ok=True)
     (DATA / 'examples.json').write_text(json.dumps(out, indent=1) + '\n')
 
-    # 7. The options of each command, as --help prints them
+    # 8. The options of each command, as --help prints them
     helps = {}
-    for command in ('train', 'predict', 'classify', 'split-fastq', 'match'):
+    for command in ('train', 'predict', 'classify', 'split-fastq', 'match', 'lof'):
         text = subprocess.run([binary, command, '--help'], capture_output=True, text=True, check=True).stdout
         options = {}
         for block in re.split(r'\n(?=\s{2,6}-)', text.split('Options:')[1]):

@@ -45,6 +45,7 @@ pathotypr is a Rust toolkit that classifies microbial genomes into lineages and 
 | **`classify`** | Call known markers (SNPs, MNVs and small indels) in assemblies | FASTA + markers | [docs](https://pathogenomics-lab.github.io/pathotypr/classify/) |
 | **`split-fastq`** | Alignment-free genotyping from reads | FASTQ + markers | [docs](https://pathogenomics-lab.github.io/pathotypr/split-fastq/) |
 | **`match`** | Find the closest reference genome | FASTQ + references | [docs](https://pathogenomics-lab.github.io/pathotypr/match/) |
+| **`lof`** | Read loss of function per gene, for catalogue rules a panel cannot carry | FASTA or FASTQ + genes | [docs](https://pathogenomics-lab.github.io/pathotypr/lof/) |
 
 Both marker commands end their summary with two columns that say whether **one** lineage accounts for every marker that was read, and name the lineages and read shares when it does not. See [Mixture columns](https://pathogenomics-lab.github.io/pathotypr/output-files/#mixture-columns).
 

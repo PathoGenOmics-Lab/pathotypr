@@ -162,6 +162,31 @@ export function training(rows) {
   return figure({ id: 'training', w: W, h: H, title: 'Training and prediction time as the number of genomes grows', body: b });
 }
 
+/* ---- lof: how often one base lost in a gene is seen, as the reads get deeper ---- */
+export function lofDepth(data) {
+  restart(1700);
+  const W = 760, x0 = 58, w = 496, y0 = 46, h = 226, H = y0 + h + 60;
+  const depths = [...new Set(data.runs.map(r => r.depth))].sort((a, b) => a - b), last = depths.at(-1);
+  const X = v => x0 + ((v - depths[0]) / (last - depths[0])) * w, Y = v => y0 + h - (v / 100) * h;
+  const share = r => (100 * r.found) / r.genes;
+  let b = text(0, 16, 'Of 100 genes with one base lost, how many come out as frameshift', { size: 17, weight: 700 });
+  for (const v of [0, 25, 50, 75, 100]) b += (v ? path(`M${x0} ${Y(v)} H${x0 + w + 6}`, { stroke: 'line', sw: 1 }) : '') + text(x0 - 10, Y(v) + 4.4, `${v}%`, { size: 12.5, anchor: 'end', fill: 'mute' });
+  for (const v of depths) b += text(X(v), y0 + h + 20, `${v}x`, { size: 12.5, anchor: 'middle', fill: 'mute' });
+  b += axes(x0, y0 - 6, x0 + w + 10, y0 + h) + text(x0 + w / 2, H - 25, 'Reads at each base of the genome', { size: 13.5, anchor: 'middle', fill: 'mute' });
+  const kinds = [[0, 'lof', 'perfect reads', ''], [max(...data.runs.map(r => r.errors)), 'ink-soft', `${(100 * max(...data.runs.map(r => r.errors))).toFixed(1)}% of the bases wrong`, ' stroke-dasharray="9 6"']];
+  kinds.forEach(([errors, colour, say, dash], k) => {
+    const rows = data.runs.filter(r => r.errors === errors).sort((a, b) => a.depth - b.depth), end = rows.at(-1);
+    const when = r => k * 320 + (1100 * (X(r.depth) - x0)) / w;
+    b += path(rows.map((r, i) => `${i ? 'L' : 'M'}${X(r.depth).toFixed(1)} ${Y(share(r)).toFixed(1)}`).join(' '), { stroke: colour, sw: 5, extra: ` stroke-linejoin="round"${dash}${enter('draw', k * 320, { time: 1100 })}` });
+    for (const r of rows) b += tip(`${r.depth}x, ${errors ? 'with errors' : 'perfect reads'}|${r.found} of ${r.genes} genes, ${share(r).toFixed(1)}%`,
+      `<circle cx="${X(r.depth).toFixed(1)}" cy="${Y(share(r)).toFixed(1)}" r="6.2" fill="${c(k ? 'surface' : colour)}" stroke="${c(k ? colour : 'ink')}" stroke-width="2.6"/>`, enter('pop', when(r), { x: X(r.depth), y: Y(share(r)) }));
+    b += moves(enter('show', when(end) + 150), text(X(end.depth) + 15, Y(share(end)) + (k ? 20 : -24), say, { size: 14, weight: 650, fill: k ? 'ink-soft' : 'ink' })
+      + text(X(end.depth) + 15, Y(share(end)) + (k ? 37 : -7), `${share(end).toFixed(1)}%`, { size: 14, fill: 'mute' }));
+  });
+  b += text(0, H - 6, `${data.samples} samples at each depth, ${data.genes.length} genes in each, reads of ${data.read_length} bases, in the genome of the ancestor.`, { size: 13, fill: 'mute' });
+  return figure({ id: 'depth', w: W, h: H, title: 'How often lof sees one base lost, as the reads get deeper', body: b });
+}
+
 /* ---- what is in the published panels: a bacillus for each lineage, a capsule for each drug ---- */
 export function lineages(panel) {
   restart(1500);

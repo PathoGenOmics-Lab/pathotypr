@@ -17,23 +17,25 @@ if (maker) {
   const zenodo = '<a href="https://doi.org/10.5281/zenodo.19210043">Zenodo</a>', ancestor = '<a href="https://zenodo.org/records/3497110">Zenodo, the MTBC ancestor</a>';
   const HAVE = { assembly: ['An assembly', 'FASTA, one or many contigs'], reads: ['Reads', 'FASTQ, single or paired'], known: ['Genomes with known lineage', 'FASTA with the lineage in each name'] };
   const WANT = {
-    assembly: { lineage: ['Its lineage', 'and the markers that prove it'], resistance: ['Its resistance markers', 'from the WHO catalogue'], model: ['Its lineage, with a model', 'no panel and no reference needed'] },
-    reads: { lineage: ['Its lineage', 'and if there is more than one strain'], resistance: ['Its resistance markers', 'from the WHO catalogue'], closest: ['The closest genome', 'to choose a reference'] },
+    assembly: { lineage: ['Its lineage', 'and the markers that prove it'], resistance: ['Its resistance markers', 'from the WHO catalogue'], model: ['Its lineage, with a model', 'no panel and no reference needed'], broken: ['If a gene lost its function', 'a frameshift or a premature stop'] },
+    reads: { lineage: ['Its lineage', 'and if there is more than one strain'], resistance: ['Its resistance markers', 'from the WHO catalogue'], closest: ['The closest genome', 'to choose a reference'], broken: ['If a gene lost its function', 'the frameshifts that a read spans'] },
     known: { train: ['Nothing yet, I want a model', 'to use later with predict'] },
   };
   const panelOf = w => (w === 'resistance' ? RP : LP);
   const RUN = {
-    assembly: w => (w === 'model' ? { page: 'predict', cmd: `pathotypr predict \\\n  -i sample.fasta \\\n  -m ${MODEL} \\\n  -o sample_prediction.tsv`, read: ['sample_prediction.tsv', 'one row for each sequence, with the lineage and the confidence'], need: [[MODEL, zenodo]] }
+    assembly: w => (w === 'broken' ? { page: 'lof', cmd: `pathotypr lof \\\n  -l genomes.tsv \\\n  -g genes.tsv \\\n  -r ${REF} \\\n  -o run1`, read: ['run1_lof.tsv', 'one row for each gene of each sample, with its verdict'], need: [['genomes.tsv', 'a line for each sample: its name, a tab, its FASTA'], ['genes.tsv', 'a line for each gene: name, start, end and strand'], [REF, ancestor]] }
+      : w === 'model' ? { page: 'predict', cmd: `pathotypr predict \\\n  -i sample.fasta \\\n  -m ${MODEL} \\\n  -o sample_prediction.tsv`, read: ['sample_prediction.tsv', 'one row for each sequence, with the lineage and the confidence'], need: [[MODEL, zenodo]] }
       : { page: 'classify', cmd: `pathotypr classify \\\n  -l genomes.tsv \\\n  -m ${panelOf(w)} \\\n  -r ${REF} \\\n  -o ${w}`, read: [`${w}_summary.tsv`, 'one row for each sample'], need: [['genomes.tsv', 'a line for each sample: its name, a tab, its FASTA'], [panelOf(w), zenodo], [REF, ancestor]] }),
-    reads: w => (w === 'closest' ? { page: 'match', cmd: 'pathotypr match \\\n  -i sample_R1.fastq.gz sample_R2.fastq.gz \\\n  -r genomes.fasta \\\n  -o match.tsv', read: ['match.tsv', 'the closest genome and its score'], need: [['genomes.fasta', 'your candidate genomes, all in one FASTA']] }
+    reads: w => (w === 'broken' ? { page: 'lof', cmd: `pathotypr lof \\\n  -q sample_R1.fastq.gz sample_R2.fastq.gz \\\n  -g genes.tsv \\\n  -r ${REF} \\\n  -o run1`, read: ['run1_lof.tsv', 'one row for each gene, with its verdict'], need: [['genes.tsv', 'a line for each gene: name, start, end and strand'], [REF, ancestor]] }
+      : w === 'closest' ? { page: 'match', cmd: 'pathotypr match \\\n  -i sample_R1.fastq.gz sample_R2.fastq.gz \\\n  -r genomes.fasta \\\n  -o match.tsv', read: ['match.tsv', 'the closest genome and its score'], need: [['genomes.fasta', 'your candidate genomes, all in one FASTA']] }
       : { page: 'split-fastq', cmd: `pathotypr split-fastq \\\n  -i sample_R1.fastq.gz sample_R2.fastq.gz \\\n  -m ${panelOf(w)} \\\n  -r ${REF} \\\n  -o ${w}`, read: [`${w}_summary.tsv`, 'one row for each sample'], need: [[panelOf(w), zenodo], [REF, ancestor]] }),
     known: () => ({ page: 'train', cmd: 'pathotypr train \\\n  -i labelled_genomes.fasta \\\n  -o model.pathotypr.zst', read: ['model.pathotypr.zst', 'the model that predict needs'], need: [['labelled_genomes.fasta', 'each name starts with the lineage: &gt;L4 sample_01']] }),
   };
   /* the same work in the desktop app: the window, and what to do in it */
   const save = '<b>Save As</b> asks where to save the results.', run = 'Press <b>Run</b>. When it ends, press <b>Visualize</b> to see the charts.';
   const APP = {
-    assembly: w => (w === 'model' ? ['Predict', ['Press <b>MTBC Model</b>. It downloads the model.', 'Drop your genomes on <b>FASTA to Classify</b>.', save, run]] : ['Classify', [`Press <b>${w === 'resistance' ? 'DR' : 'Lineage'} Markers</b>. It downloads the panel and the reference.`, 'In <b>Input Genomes</b>, choose <b>Sample List</b> and drop your list: a line for each sample, with its name, a tab and its FASTA. Complete genomes, with one sequence in each file, can go straight to <b>FASTA Files</b>.', save, run]]),
-    reads: w => (w === 'closest' ? ['Match Ref', ['Drop your candidate genomes, all in one FASTA, on <b>References</b>.', 'Drop your reads on <b>Input Reads</b>.', save, run]] : ['Split FASTQ', [`Press <b>${w === 'resistance' ? 'DR' : 'Lineage'} Markers</b>. It downloads the panel and the reference.`, 'Drop your files on <b>Input Reads</b>. The pairs are found by their names.', save, run]]),
+    assembly: w => (w === 'broken' ? null : w === 'model' ? ['Predict', ['Press <b>MTBC Model</b>. It downloads the model.', 'Drop your genomes on <b>FASTA to Classify</b>.', save, run]] : ['Classify', [`Press <b>${w === 'resistance' ? 'DR' : 'Lineage'} Markers</b>. It downloads the panel and the reference.`, 'In <b>Input Genomes</b>, choose <b>Sample List</b> and drop your list: a line for each sample, with its name, a tab and its FASTA. Complete genomes, with one sequence in each file, can go straight to <b>FASTA Files</b>.', save, run]]),
+    reads: w => (w === 'broken' ? null : w === 'closest' ? ['Match Ref', ['Drop your candidate genomes, all in one FASTA, on <b>References</b>.', 'Drop your reads on <b>Input Reads</b>.', save, run]] : ['Split FASTQ', [`Press <b>${w === 'resistance' ? 'DR' : 'Lineage'} Markers</b>. It downloads the panel and the reference.`, 'Drop your files on <b>Input Reads</b>. The pairs are found by their names.', save, run]]),
     known: () => ['Train Model', ['Drop your FASTA on <b>Input Data</b>. Each name starts with the lineage: <code>&gt;L4_sample01</code>', '<b>Save As</b> asks where to save the model.', 'Press <b>Run</b>.']],
   };
   const state = { have: 'assembly', want: 'lineage', nested: false, excel: false, where: 'terminal' };
@@ -41,11 +43,13 @@ if (maker) {
   const draw = () => {
     if (!WANT[state.have][state.want]) state.want = Object.keys(WANT[state.have])[0];
     $('[data-step=have]', maker).innerHTML = pick('have', HAVE); $('[data-step=want]', maker).innerHTML = pick('want', WANT[state.have]);
-    const r = RUN[state.have](state.want), nested = /classify|split/.test(r.page) && state.want === 'lineage', excel = r.page !== 'train';
+    const r = RUN[state.have](state.want), nested = /classify|split/.test(r.page) && state.want === 'lineage', excel = !/train|lof/.test(r.page);
     const cmd = r.cmd + (nested && state.nested ? ' \\\n  --nested-classification' : '') + (excel && state.excel ? ' \\\n  --excel' : '');
     const coloured = escape(cmd).replace(/(\s)(--?[a-z][\w-]*)/g, '$1<span class="f">$2</span>').replace(/^pathotypr/, '<span class="p">pathotypr</span>').replace(/^.+$/gm, '<i>$&</i>');
     const tabs = `<div class="tabs" role="tablist" aria-label="Where">${[['terminal', 'In the terminal'], ['app', 'In the desktop app']].map(([k, t]) => `<button type="button" role="tab" data-where="${k}" aria-selected="${state.where === k}"${state.where === k ? '' : ' tabindex="-1"'}>${t}</button>`).join('')}</div>`;
-    if (state.where === 'app') { const [name, steps] = APP[state.have](state.want); $('[data-step=out]', maker).innerHTML = `${tabs}<ol class="steps"><li>Open the app and go to <b>${name}</b>, in the menu on the left.</li>${steps.map(x => `<li>${x}</li>`).join('')}</ol><p><a href="gui/">All about the app</a></p>`; return; }
+    const where = APP[state.have](state.want);
+    if (state.where === 'app' && !where) { $('[data-step=out]', maker).innerHTML = `${tabs}<p class="limits">The desktop app does not have <code>lof</code> yet, because it is newer than the app. Use the terminal, or <a href="lof/">read about it</a>.</p>`; return; }
+    if (state.where === 'app') { const [name, steps] = where; $('[data-step=out]', maker).innerHTML = `${tabs}<ol class="steps"><li>Open the app and go to <b>${name}</b>, in the menu on the left.</li>${steps.map(x => `<li>${x}</li>`).join('')}</ol><p><a href="gui/">All about the app</a></p>`; return; }
     $('[data-step=out]', maker).innerHTML = `${tabs}<div class="code"><pre tabindex="0"><button type="button" class="copy">Copy</button><code>${coloured}</code></pre></div>
 ${nested ? `<label><input type="checkbox" data-option="nested"${state.nested ? ' checked' : ''}> Give the sublineage too</label>` : ''}${excel ? `<label><input type="checkbox" data-option="excel"${state.excel ? ' checked' : ''}> Write Excel files as well</label>` : ''}
 <dl class="files"><dt>You need</dt><dd>${r.need.map(([f, from]) => `<code>${f}</code> (${from})`).join('<br>')}</dd><dt>Then read</dt><dd><code>${r.read[0]}</code>, ${r.read[1]}</dd></dl><p><a href="${r.page}/">All about ${r.page}</a></p>`;

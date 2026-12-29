@@ -5,14 +5,15 @@ lead: All of them are text files. The tables are separated by tabs, and FASTA an
 | File | Used by | Option |
 |---|---|---|
 | [Genomes with their lineage](#training) | train | `-i` |
-| [Genomes to classify](#genomes) | predict, classify | `-i`, `-l`, `--input-files` |
-| [Reads](#reads) | split-fastq, match | `-i`, `-l` |
+| [Genomes to classify](#genomes) | predict, classify, lof | `-i`, `-l`, `--input-files` |
+| [Reads](#reads) | split-fastq, match, lof | `-i`, `-l`, `-q`, `--reads-list` |
 | [Marker panel](/marker_format/) | classify, split-fastq | `-m` |
-| [Reference](#reference) | classify, split-fastq | `-r` |
+| [Reference](#reference) | classify, split-fastq, lof | `-r` |
 | [Candidate genomes](#candidates) | match | `-r` |
+| [Genes to read](#genes) | lof | `-g` |
 | [Annotation](#gff) | classify | `--gff`, `--gff-files`, or the list |
 
-If a result would replace one of the files you give, pathotypr stops before it writes anything.
+If a result would replace one of the files you give, pathotypr stops before it writes anything. `lof` does not check this yet, so give it an `-o` that is not the name of your gene table.
 
 ## Genomes with their lineage {#training}
 
@@ -76,6 +77,20 @@ AATAAACGGCCTTACAGATTATACAGCCGGACCTGGCTTAATTCG...
 >ref_L2 invented L2 representative
 AATAAACGGCCTTACAGATTATACAGCCGGACCTGGCTTAATTCG...
 ```
+
+## Genes to read {#genes}
+
+For [lof](/lof/), the genes whose function you want checked. You write this file; there is none to download.
+
+```text
+gene	start	end	strand	drug	grade
+katG	2153889	2156111	-	INH	1
+pncA	2288681	2289241	-	PZA	1
+Rv0678	778990	779487	+	BDQ_CFZ	1
+```
+
+- `gene`, `start`, `end` and `strand` are needed, with a header, in any order. `drug` and `grade` are optional.
+- `start` and `end` are the first and the last base of the coding sequence in the **reference** you give, counted from 1.
 
 ## Annotation {#gff}
 

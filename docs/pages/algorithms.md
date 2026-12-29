@@ -2,7 +2,7 @@
 title: How it works
 lead: pathotypr cuts the DNA into short words, the k-mers, and looks them up. This page shows what each command does with them, in the order of the [metro map](/#map).
 ---
-## One idea for the five commands {#kmers}
+## One idea for every command {#kmers}
 
 A k-mer is a piece of DNA of a fixed length, for example 31 bases. To know if a genome has a change, pathotypr does not line up the genome with the reference. It asks if the k-mer with the change is there, and if the k-mer without it is there.
 
