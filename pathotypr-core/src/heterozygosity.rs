@@ -39,8 +39,24 @@ use crate::errors::{AppError, AppResult};
 const PHRED_OFFSET: u8 = 33;
 
 /// Reads carrying the minor allele below this share of a locus are error, not
-/// a population. The same floor the panel's own sub-threshold signal uses.
-pub const MIN_MINOR_PERCENT: f32 = crate::mixture::MIN_SUBTHRESHOLD_PERCENT;
+/// a population.
+///
+/// This scan's own floor, deliberately not the panel's
+/// [`crate::mixture::MIN_SUBTHRESHOLD_PERCENT`]. The panel can afford a floor
+/// of one percent because no single marker decides anything there: what rules
+/// a lineage in or out is the share of the reads at all of that lineage's loci
+/// together. This scan has no such aggregate to fall back on. It judges each
+/// locus on its own and then counts the loci, so a floor low enough to let
+/// error through lets it through once per locus, and the count is the verdict.
+///
+/// It was written as an alias of the panel's constant, and when that one went
+/// from five percent to one for the panel's sake this floor followed it
+/// unnoticed. Measured on the pure strain ERR221633 at 116-fold depth: 144
+/// loci read with two alleles at a floor of one percent against 138 at five,
+/// the six extra sitting between 3.8 and 4.9 percent on exactly five reads of
+/// the minor allele. Every figure [`MIN_LOCI`] is calibrated on was measured
+/// at five percent, so that is what this is.
+pub const MIN_MINOR_PERCENT: f32 = 5.0;
 
 /// And below this many, however large the share. A locus read five times, four
 /// of them one way, is a share of 20% on nothing.
@@ -816,5 +832,44 @@ mod tests {
         };
         assert!(real.could_look());
         assert!(real.is_mixed());
+    }
+
+    /// The floor this scan judges a locus by is its own, and lowering the
+    /// panel's must not lower it. A locus whose minor allele sits between the
+    /// two floors is error to this scan however the panel reads its markers.
+    #[test]
+    fn the_scan_keeps_its_own_floor_when_the_panel_lowers_its_own() {
+        assert!(
+            crate::mixture::MIN_SUBTHRESHOLD_PERCENT < MIN_MINOR_PERCENT,
+            "this test says something only while the panel's floor is the lower \
+             of the two; if they are equal again, the scan is following the panel"
+        );
+
+        let counts = AlleleCounts::new(8);
+        let put = |at: usize, reference: u32, alternate: u32| {
+            counts.reference[at].store(reference, Ordering::Relaxed);
+            counts.alternate[at].store(alternate, Ordering::Relaxed);
+        };
+        // Five loci of one allele, so the sample's median depth is 126 and the
+        // cap on a single-copy window is 157: neither locus below is near it.
+        for at in 0..5 {
+            put(at, 126, 0);
+        }
+        // Five reads of the minor allele either way, which clears
+        // MIN_MINOR_READS, at shares that straddle the two floors.
+        put(5, 120, 5); // 4.00%: over the panel's floor, under this scan's
+        put(6, 119, 9); // 7.03%: over both
+
+        let (_, loci) = summarise(&counts, 10);
+        let at = |position: usize| loci.iter().find(|l| l.position == position);
+
+        assert!(
+            at(5).is_none(),
+            "a minor allele at 4% is error to this scan, and it was listed: {:?}",
+            at(5)
+        );
+        let over = at(6).expect("a minor allele at 7% is a population, and it was not listed");
+        assert!(over.counted);
+        assert!((over.percent - 7.03).abs() < 0.01, "share read as {}", over.percent);
     }
 }
