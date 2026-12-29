@@ -50,7 +50,7 @@ for (const [cmd, { options }] of Object.entries(help)) {
 const blocks = [...html].flatMap(([p, s]) => [...s.matchAll(/<pre[^>]*>(?:<button.*?<\/button>)?<code>([\s\S]*?)<\/code>/g)].map(m => [name(p), plain(m[1])]));
 blocks.push(['js/home.js', readFileSync(join(site, 'js/home.js'), 'utf8').replace(/\\\\ ?\\n/g, ' ').replace(/\$\{[^}]+\}/g, 'x')]);
 let commands = 0;
-for (const [p, text] of blocks) for (const m of text.replace(/\\\n/g, ' ').matchAll(/pathotypr (train|predict|classify|split-fastq|match)([^\n`']*)/g)) {
+for (const [p, text] of blocks) for (const m of text.replace(/\\\n/g, ' ').matchAll(/pathotypr (train|predict|classify|split-fastq|match|lof)([^\n`']*)/g)) {
   commands++;
   const o = help[m[1]].options, short = Object.values(o).map(x => x.short).filter(Boolean);
   for (const f of m[2].matchAll(/\s--([\w-]+)/g)) if (!o[f[1]]) bad(p, `${m[1]} has no --${f[1]}`);

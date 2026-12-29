@@ -10,6 +10,7 @@ import { LINES, STATIONS } from './figures/stations.mjs';
 import { flowAssembly, flowReads } from './figures/flow.mjs';
 import { panel } from './figures/marker.mjs';
 import { trail } from './figures/steps.mjs';
+import { gene } from './figures/gene.mjs';
 import * as charts from './figures/charts.mjs';
 import { bug, hero } from './figures/hero.mjs';
 import { article } from './figures/article.mjs';
@@ -22,7 +23,7 @@ const write = (p, s) => { mkdirSync(dirname(join(out, p)), { recursive: true });
 const URL_BASE = 'https://pathogenomics-lab.github.io/pathotypr/', REPO = 'https://github.com/PathoGenOmics-Lab/pathotypr';
 
 const examples = json('data/examples.json'), panels = json('data/panel.json'), times = json('data/speed.json');
-const synthetic = json('../benchmarks/results.json'), against = json('../benchmarks/results_comparison.json');
+const synthetic = json('../benchmarks/results.json'), against = json('../benchmarks/results_comparison.json'), depth = json('../benchmarks/results_lof_depth.json');
 
 /* ---- figures ---- */
 for (const [key, c] of Object.entries(examples.cases)) {
@@ -39,13 +40,14 @@ const figures = Object.fromEntries([
   metro(LOGO.svg), flowAssembly(), flowReads(), hero(said),
   panel(examples.cases.word, { words: 1, id: 'kmers' }), panel(examples.cases.neighbour, { ...full, id: 'neighbour' }), panel(examples.cases.lost, { ...full, id: 'lost' }),
   charts.mixture(examples.mixture), charts.votes(examples.tables.predictions.rows[2]), charts.scores(examples.match, examples.tables.match.rows[0][3]),
+  gene(examples.genes.figure), charts.lofDepth(depth),
   charts.speed(times), charts.fastlin(against), charts.training(synthetic), charts.lineages(panels), charts.drugs(panels), charts.boxes(examples.cases.word.window),
 ].map(f => [f.id.replace('case-', ''), f]));
 
 /* ---- the menu ---- */
 const MENU = [
   ['Start', [['getting-started', 'Your first run'], ['installation', 'Installation'], ['gui', 'Desktop app']]],
-  ['Commands', [['train', 'train', 'train'], ['predict', 'predict', 'predict'], ['classify', 'classify', 'classify'], ['split-fastq', 'split-fastq', 'split'], ['match', 'match', 'match'], ['lof', 'lof', 'classify']]],
+  ['Commands', [['train', 'train', 'train'], ['predict', 'predict', 'predict'], ['classify', 'classify', 'classify'], ['split-fastq', 'split-fastq', 'split'], ['match', 'match', 'match'], ['lof', 'lof', 'lof']]],
   ['Files', [['input-formats', 'Files you give'], ['marker_format', 'Marker panel'], ['output-files', 'Files you get']]],
   ['More', [['algorithms', 'How it works'], ['benchmarks', 'Speed'], ['faq', 'Questions'], ['citation', 'Cite']]],
 ];
@@ -76,6 +78,8 @@ function pieces(root) {
     if (kind === 'metro') return metroBox(root);
     if (kind === 'follow') return followBox();
     if (kind === 'maker') return makerBox();
+    // what was done to each invented gene, beside the two answers
+    if (kind === 'lof-cases') return dataTable({ head: ['What was done to the gene', 'From the assembly', 'From the reads'], rows: examples.genes.cases });
     if (kind === 'mixture-table') return dataTable({ head: ['Reads of L2', 'lineage:count', 'major_lineage', 'mixture', 'mixture_evidence'], rows: examples.mixture.runs.map(r => [`${r.share}%`, ...['lineage:count', 'major_lineage', 'mixture', 'mixture_evidence'].map(k => r.summary[k])]) });
     throw new Error(`no piece ${kind}`);
   };

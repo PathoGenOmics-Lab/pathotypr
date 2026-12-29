@@ -34,15 +34,15 @@
      "value": true,
      "default": ""
     },
-    "verbose": {
-     "short": "v",
-     "value": false,
-     "default": ""
-    },
     "max-depth": {
      "short": "",
      "value": true,
      "default": "20"
+    },
+    "verbose": {
+     "short": "v",
+     "value": false,
+     "default": ""
     },
     "min-samples-leaf": {
      "short": "",
@@ -129,14 +129,14 @@
      "value": true,
      "default": ""
     },
-    "verbose": {
-     "short": "v",
-     "value": false,
-     "default": ""
-    },
     "gff-files": {
      "short": "",
      "value": true,
+     "default": ""
+    },
+    "verbose": {
+     "short": "v",
+     "value": false,
      "default": ""
     },
     "output-prefix": {
@@ -214,14 +214,14 @@
      "value": true,
      "default": ""
     },
-    "verbose": {
-     "short": "v",
-     "value": false,
-     "default": ""
-    },
     "threads": {
      "short": "t",
      "value": true,
+     "default": ""
+    },
+    "verbose": {
+     "short": "v",
+     "value": false,
      "default": ""
     },
     "output-prefix": {
@@ -299,15 +299,15 @@
      "value": true,
      "default": ""
     },
-    "verbose": {
-     "short": "v",
-     "value": false,
-     "default": ""
-    },
     "kmer-size": {
      "short": "k",
      "value": true,
      "default": "31"
+    },
+    "verbose": {
+     "short": "v",
+     "value": false,
+     "default": ""
     },
     "threads": {
      "short": "t",
@@ -338,6 +338,86 @@
      "short": "",
      "value": true,
      "default": "1"
+    },
+    "help": {
+     "short": "h",
+     "value": false,
+     "default": ""
+    }
+   }
+  },
+  "lof": {
+   "usage": "pathotypr lof [OPTIONS] --reference <REF_FASTA> --genes <GENES> --output-prefix <OFILE>",
+   "options": {
+    "reference": {
+     "short": "r",
+     "value": true,
+     "default": ""
+    },
+    "genes": {
+     "short": "g",
+     "value": true,
+     "default": ""
+    },
+    "input-list": {
+     "short": "l",
+     "value": true,
+     "default": ""
+    },
+    "input-files": {
+     "short": "i",
+     "value": true,
+     "default": ""
+    },
+    "output-prefix": {
+     "short": "o",
+     "value": true,
+     "default": ""
+    },
+    "kmer-size": {
+     "short": "",
+     "value": true,
+     "default": "21"
+    },
+    "step": {
+     "short": "",
+     "value": true,
+     "default": "30"
+    },
+    "verbose": {
+     "short": "v",
+     "value": false,
+     "default": ""
+    },
+    "min-read": {
+     "short": "",
+     "value": true,
+     "default": "0.5"
+    },
+    "threads": {
+     "short": "t",
+     "value": true,
+     "default": ""
+    },
+    "reads": {
+     "short": "q",
+     "value": true,
+     "default": ""
+    },
+    "reads-list": {
+     "short": "",
+     "value": true,
+     "default": ""
+    },
+    "min-reads": {
+     "short": "",
+     "value": true,
+     "default": "5"
+    },
+    "min-share": {
+     "short": "",
+     "value": true,
+     "default": "0.6"
     },
     "help": {
      "short": "h",

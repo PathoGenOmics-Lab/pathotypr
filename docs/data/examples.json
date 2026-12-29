@@ -920,6 +920,404 @@
     "extra_annotations..."
    ],
    "rows": []
+  },
+  "genes_given": {
+   "head": [
+    "gene",
+    "start",
+    "end",
+    "strand",
+    "drug",
+    "grade"
+   ],
+   "rows": [
+    [
+     "geneK",
+     "801",
+     "1400",
+     "+",
+     "INH",
+     "1"
+    ],
+    [
+     "geneP",
+     "2401",
+     "2850",
+     "-",
+     "PZA",
+     "1"
+    ]
+   ]
+  },
+  "genes": {
+   "head": [
+    "genome",
+    "gene",
+    "drug",
+    "grade",
+    "anchors_read",
+    "anchors_total",
+    "net_change",
+    "distance_says",
+    "protein_says",
+    "verdict",
+    "resistant_by_rule",
+    "read_from",
+    "notes"
+   ],
+   "rows": [
+    [
+     "genome_1",
+     "geneK",
+     "INH",
+     "1",
+     "21",
+     "21",
+     "-1",
+     "frameshift",
+     "frameshift",
+     "frameshift",
+     "yes",
+     "assembly",
+     "length -1, not a multiple of three"
+    ],
+    [
+     "genome_1",
+     "geneP",
+     "PZA",
+     "1",
+     "16",
+     "16",
+     "0",
+     "no_length_change",
+     "no_length_change",
+     "no_length_change",
+     "no",
+     "assembly",
+     "."
+    ],
+    [
+     "genome_2",
+     "geneK",
+     "INH",
+     "1",
+     "20",
+     "21",
+     "-3",
+     "in_frame_indel",
+     "in_frame_indel",
+     "in_frame_indel",
+     "no",
+     "assembly",
+     "length -3"
+    ],
+    [
+     "genome_2",
+     "geneP",
+     "PZA",
+     "1",
+     "16",
+     "16",
+     "0",
+     "no_length_change",
+     "premature_stop",
+     "premature_stop",
+     "yes",
+     "assembly",
+     "stop at codon 61 of 150"
+    ],
+    [
+     "genome_3",
+     "geneK",
+     "INH",
+     "1",
+     "21",
+     "21",
+     "1358",
+     "frameshift",
+     "frameshift",
+     "frameshift",
+     "yes",
+     "assembly",
+     "length +1358, not a multiple of three"
+    ],
+    [
+     "genome_3",
+     "geneP",
+     "PZA",
+     "1",
+     "0",
+     "16",
+     "0",
+     "undetermined",
+     "gene_deleted",
+     "gene_deleted",
+     "yes",
+     "assembly",
+     "coding sequence almost gone; read with flank anchors 0/8; flanks 0/21 bases out"
+    ],
+    [
+     "genome_4",
+     "geneK",
+     "INH",
+     "1",
+     "20",
+     "21",
+     "0",
+     "no_length_change",
+     "start_lost",
+     "start_lost",
+     "yes",
+     "assembly",
+     "start codon ACG"
+    ],
+    [
+     "genome_4",
+     "geneP",
+     "PZA",
+     "1",
+     "0",
+     "16",
+     "0",
+     "undetermined",
+     "undetermined",
+     "undetermined",
+     "no",
+     "assembly",
+     "left_gap_unresolved"
+    ],
+    [
+     "genome_5",
+     "geneK",
+     "INH",
+     "1",
+     "21",
+     "21",
+     "0",
+     "no_length_change",
+     "no_length_change",
+     "no_length_change",
+     "no",
+     "assembly",
+     "."
+    ],
+    [
+     "genome_5",
+     "geneP",
+     "PZA",
+     "1",
+     "15",
+     "16",
+     "0",
+     "no_length_change_partial",
+     "undetermined",
+     "undetermined",
+     "no",
+     "assembly",
+     "contig_break; flanks_on_different_contigs"
+    ]
+   ]
+  },
+  "genes_segments": {
+   "head": [
+    "genome",
+    "gene",
+    "from",
+    "to",
+    "delta"
+   ],
+   "rows": [
+    [
+     "genome_1",
+     "geneK",
+     "1161",
+     "1191",
+     "-1"
+    ],
+    [
+     "genome_2",
+     "geneK",
+     "981",
+     "1041",
+     "-3"
+    ],
+    [
+     "genome_3",
+     "geneK",
+     "1071",
+     "1101",
+     "1358"
+    ]
+   ]
+  },
+  "genes_reads": {
+   "head": [
+    "genome",
+    "gene",
+    "drug",
+    "grade",
+    "anchors_read",
+    "anchors_total",
+    "net_change",
+    "distance_says",
+    "protein_says",
+    "verdict",
+    "resistant_by_rule",
+    "read_from",
+    "notes"
+   ],
+   "rows": [
+    [
+     "genome_1",
+     "geneK",
+     "INH",
+     "1",
+     "20",
+     "20",
+     "-1",
+     "frameshift",
+     "undetermined",
+     "frameshift",
+     "yes",
+     "reads",
+     "depth 26 at pairs, 25 in the sample"
+    ],
+    [
+     "genome_1",
+     "geneP",
+     "PZA",
+     "1",
+     "15",
+     "15",
+     "0",
+     "length_only_no_change",
+     "undetermined",
+     "length_only_no_change",
+     "no",
+     "reads",
+     "depth 26 at pairs, 25 in the sample"
+    ],
+    [
+     "genome_2",
+     "geneK",
+     "INH",
+     "1",
+     "20",
+     "20",
+     "-3",
+     "in_frame_indel",
+     "undetermined",
+     "in_frame_indel",
+     "no",
+     "reads",
+     "depth 24 at pairs, 26 in the sample"
+    ],
+    [
+     "genome_2",
+     "geneP",
+     "PZA",
+     "1",
+     "15",
+     "15",
+     "0",
+     "length_only_no_change",
+     "undetermined",
+     "length_only_no_change",
+     "no",
+     "reads",
+     "depth 28 at pairs, 26 in the sample"
+    ],
+    [
+     "genome_3",
+     "geneK",
+     "INH",
+     "1",
+     "19",
+     "20",
+     "0",
+     "undetermined",
+     "undetermined",
+     "undetermined",
+     "no",
+     "reads",
+     "19 of 20 pairs settled; depth 26 at pairs, 24 in the sample"
+    ],
+    [
+     "genome_3",
+     "geneP",
+     "PZA",
+     "1",
+     "0",
+     "15",
+     "0",
+     "undetermined",
+     "undetermined",
+     "undetermined",
+     "no",
+     "reads",
+     "no anchor of this gene is in any read while the sample is covered: missing, or present and unrecognisable; depth 0 at pairs, 24 in the sample"
+    ],
+    [
+     "genome_4",
+     "geneK",
+     "INH",
+     "1",
+     "19",
+     "20",
+     "0",
+     "undetermined",
+     "undetermined",
+     "undetermined",
+     "no",
+     "reads",
+     "19 of 20 pairs settled; depth 28 at pairs, 23 in the sample"
+    ],
+    [
+     "genome_4",
+     "geneP",
+     "PZA",
+     "1",
+     "0",
+     "15",
+     "0",
+     "undetermined",
+     "undetermined",
+     "undetermined",
+     "no",
+     "reads",
+     "no anchor of this gene is in any read while the sample is covered: missing, or present and unrecognisable; depth 0 at pairs, 23 in the sample"
+    ],
+    [
+     "genome_5",
+     "geneK",
+     "INH",
+     "1",
+     "20",
+     "20",
+     "0",
+     "length_only_no_change",
+     "undetermined",
+     "length_only_no_change",
+     "no",
+     "reads",
+     "depth 27 at pairs, 27 in the sample"
+    ],
+    [
+     "genome_5",
+     "geneP",
+     "PZA",
+     "1",
+     "15",
+     "15",
+     "0",
+     "length_only_no_change",
+     "undetermined",
+     "length_only_no_change",
+     "no",
+     "reads",
+     "depth 26 at pairs, 27 in the sample"
+    ]
+   ]
   }
  },
  "match": [
@@ -2383,5 +2781,97 @@
    "L6",
    "No resistance markers found"
   ]
- ]
+ ],
+ "genes": {
+  "cases": [
+   [
+    "Nothing",
+    "no_length_change",
+    "length_only_no_change"
+   ],
+   [
+    "1 base lost",
+    "frameshift",
+    "frameshift"
+   ],
+   [
+    "3 bases lost",
+    "in_frame_indel",
+    "in_frame_indel"
+   ],
+   [
+    "1,358 bases gained, as with an IS6110",
+    "frameshift",
+    "undetermined"
+   ],
+   [
+    "A stop at codon 61 of 150",
+    "premature_stop",
+    "length_only_no_change"
+   ],
+   [
+    "The start codon changed",
+    "start_lost",
+    "undetermined"
+   ],
+   [
+    "The gene lost, and not one base more",
+    "gene_deleted",
+    "undetermined"
+   ],
+   [
+    "The gene lost, with 50 bases on each side",
+    "undetermined",
+    "undetermined"
+   ],
+   [
+    "The gene cut between two contigs",
+    "undetermined",
+    "length_only_no_change"
+   ]
+  ],
+  "figure": {
+   "name": "geneK",
+   "genome": "genome_1",
+   "other": [
+    "geneP",
+    "in genome_2"
+   ],
+   "start": 801,
+   "end": 1400,
+   "step": 30,
+   "inner": [
+    801,
+    831,
+    861,
+    891,
+    921,
+    951,
+    981,
+    1011,
+    1041,
+    1071,
+    1101,
+    1131,
+    1161,
+    1191,
+    1221,
+    1251,
+    1281,
+    1311,
+    1341,
+    1371,
+    1380
+   ],
+   "anchors": [
+    1161,
+    1191
+   ],
+   "bases": "CCACAGACTGGTGGAGCACTGATGCGCAATAACGGCACTGTGAGTTTTTTC",
+   "lost": 1186,
+   "codons": 150,
+   "stop": 61,
+   "stopCodon": "TAG"
+  }
+ }
 }

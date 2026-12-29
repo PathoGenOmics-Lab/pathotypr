@@ -10,6 +10,7 @@ lead: The ones that come up most often. If yours is not here, ask on [GitHub](ht
   - You want the lineage without a panel: [predict](/predict/), with a model.
   - You want your own model: [train](/train/).
   - You want to know which genome is the closest: [match](/match/).
+  - You want to know if a gene lost its function: [lof](/lof/).
 
   You can also [write your command](/#start) with two clicks.
 

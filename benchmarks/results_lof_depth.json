@@ -1,0 +1,178 @@
+{
+ "reference": {
+  "file": "MTB_ancestor_reference.fasta",
+  "bases": 4411532,
+  "md5": "4814ac17284bca12f95ad2c77daed4e5"
+ },
+ "genes": [
+  "Rv0678",
+  "pepQ",
+  "tlyA",
+  "ethA",
+  "katG",
+  "pncA",
+  "gid",
+  "ddn",
+  "fbiA",
+  "fbiB",
+  "fbiC",
+  "fgd1",
+  "Rv2983"
+ ],
+ "read_length": 150,
+ "kmer_size": 21,
+ "samples": 60,
+ "what": "one base lost at a random place inside each gene; found means the verdict is frameshift",
+ "runs": [
+  {
+   "depth": 5,
+   "errors": 0.0,
+   "genes": 780,
+   "found": 141,
+   "verdicts": {
+    "undetermined": 639,
+    "frameshift": 141
+   },
+   "missed": 639,
+   "missed_at_the_ends": 42
+  },
+  {
+   "depth": 10,
+   "errors": 0.0,
+   "genes": 780,
+   "found": 489,
+   "verdicts": {
+    "frameshift": 489,
+    "undetermined": 291
+   },
+   "missed": 291,
+   "missed_at_the_ends": 43
+  },
+  {
+   "depth": 15,
+   "errors": 0.0,
+   "genes": 780,
+   "found": 692,
+   "verdicts": {
+    "frameshift": 692,
+    "undetermined": 88
+   },
+   "missed": 88,
+   "missed_at_the_ends": 28
+  },
+  {
+   "depth": 20,
+   "errors": 0.0,
+   "genes": 780,
+   "found": 721,
+   "verdicts": {
+    "frameshift": 721,
+    "undetermined": 59
+   },
+   "missed": 59,
+   "missed_at_the_ends": 52
+  },
+  {
+   "depth": 30,
+   "errors": 0.0,
+   "genes": 780,
+   "found": 744,
+   "verdicts": {
+    "frameshift": 744,
+    "undetermined": 36
+   },
+   "missed": 36,
+   "missed_at_the_ends": 35
+  },
+  {
+   "depth": 50,
+   "errors": 0.0,
+   "genes": 780,
+   "found": 744,
+   "verdicts": {
+    "frameshift": 744,
+    "undetermined": 36
+   },
+   "missed": 36,
+   "missed_at_the_ends": 36
+  },
+  {
+   "depth": 5,
+   "errors": 0.005,
+   "genes": 780,
+   "found": 64,
+   "verdicts": {
+    "undetermined": 715,
+    "frameshift": 64,
+    "conflict": 1
+   },
+   "missed": 716,
+   "missed_at_the_ends": 36
+  },
+  {
+   "depth": 10,
+   "errors": 0.005,
+   "genes": 780,
+   "found": 356,
+   "verdicts": {
+    "undetermined": 420,
+    "frameshift": 356,
+    "conflict": 4
+   },
+   "missed": 424,
+   "missed_at_the_ends": 38
+  },
+  {
+   "depth": 15,
+   "errors": 0.005,
+   "genes": 780,
+   "found": 603,
+   "verdicts": {
+    "frameshift": 603,
+    "undetermined": 173,
+    "conflict": 4
+   },
+   "missed": 177,
+   "missed_at_the_ends": 36
+  },
+  {
+   "depth": 20,
+   "errors": 0.005,
+   "genes": 780,
+   "found": 701,
+   "verdicts": {
+    "frameshift": 701,
+    "undetermined": 77,
+    "conflict": 2
+   },
+   "missed": 79,
+   "missed_at_the_ends": 32
+  },
+  {
+   "depth": 30,
+   "errors": 0.005,
+   "genes": 780,
+   "found": 731,
+   "verdicts": {
+    "frameshift": 731,
+    "undetermined": 48,
+    "length_only_no_change": 1
+   },
+   "missed": 49,
+   "missed_at_the_ends": 44
+  },
+  {
+   "depth": 50,
+   "errors": 0.005,
+   "genes": 780,
+   "found": 740,
+   "verdicts": {
+    "frameshift": 740,
+    "undetermined": 39,
+    "length_only_no_change": 1
+   },
+   "missed": 40,
+   "missed_at_the_ends": 40
+  }
+ ]
+}
