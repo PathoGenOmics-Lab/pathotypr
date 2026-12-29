@@ -1,0 +1,70 @@
+<main id="content">
+<div class="wrap hero">
+<div>
+<h1>Which lineage is this genome, and does it carry resistance?</h1>
+<p class="lead">Give pathotypr an assembly, or the reads as they come from the sequencer. It finds the markers of each lineage and of drug resistance, and it tells you which ones it could not read. No alignment and no assembly step.</p>
+<p class="limits">It takes any marker panel. It was only validated with the <i>Mycobacterium tuberculosis</i> complex.</p>
+{{ways}}
+<form class="find-box" id="find" role="search"><label class="find-label" for="q">Search the documentation</label><div class="row"><input id="q" type="search" placeholder="--min-depth" autocomplete="off" spellcheck="false"><button class="main-button">Find</button></div></form>
+<p class="examples">I have: <button type="button" data-try="assembly lineage">an assembly</button><button type="button" data-try="reads lineage">reads</button><button type="button" data-try="reads resistance">reads, for resistance</button><button type="button" data-try="known train">genomes to train a model</button><a href="#map">Show me the map</a></p>
+</div>
+<div class="hero-box">{{hero}}</div>
+</div>
+{{strip}}
+
+<section class="part" id="commands"><div class="wrap">
+<h2>Five commands in one program</h2>
+<p>Two of them learn from genomes and predict. Two of them read markers. The last one finds the closest genome.</p>
+{{scheme}}
+</div></section>
+
+<section class="part" id="app"><div class="wrap">
+<h2>No terminal? Use the desktop app</h2>
+<p>It has the five commands and the same engine. It works on your computer, and your genomes stay there.</p>
+{{app}}
+<h3 class="get">Download it for your computer</h3>
+{{downloads}}
+</div></section>
+
+<section class="part" id="start"><div class="wrap">
+<h2>Write my command</h2>
+<p>Choose what you have and what you want to know. Then copy the command, or follow the steps in the app. If pathotypr is not on your computer yet, <a href="installation/">install it first</a>.</p>
+{{maker}}
+</div></section>
+
+<section class="part" id="map"><div class="wrap">
+<h2>pathotypr as a metro map</h2>
+<p>Each command is a line. A station is a step, and a long station is a step that two commands share. Your file gets on at the left and the answer gets off at the right.</p>
+{{metro}}
+</div></section>
+
+<section class="part" id="marker"><div class="wrap">
+<h2>Follow one marker, step by step</h2>
+<p>A marker has three possible answers: <span class="key-word y">present</span>, <span class="key-word n">absent</span> or <span class="key-word u">undetermined</span>. The last one means that the marker could not be read. These examples use invented genomes, and the answers are the ones that pathotypr gave.</p>
+{{follow}}
+</div></section>
+
+<section class="part" id="strains"><div class="wrap">
+<h2>One strain, or two</h2>
+<p>The summary also says if one lineage explains all the markers. Here the reads of an L4 genome are mixed with more and more reads of an L2 genome. At 50% no lineage can be called, and the last columns say why.</p>
+{{figure mixture|Invented genomes at 100x, run with split-fastq. Put the pointer on a dot to see its reads. [How to read the mixture columns](/output-files/#mixture-columns)}}
+</div></section>
+
+<section class="part" id="panels"><div class="wrap">
+<h2>The panels are ready to use</h2>
+<p>Two marker panels and a trained model for the <i>M. tuberculosis</i> complex are on <a href="https://doi.org/10.5281/zenodo.19210043">Zenodo</a>. The desktop app downloads them with one button.</p>
+<div class="two"><div><h3>Lineages: 3,707 markers</h3>{{figure lineages|Human-associated L1 to L10 and animal-associated A1 to A4, with 133 lineages and sublineages.}}</div><div><h3>Resistance: 102,216 markers</h3>{{figure drugs|From the WHO catalogue, second edition. The 12 largest groups of drugs are shown.}}</div></div>
+</div></section>
+
+<section class="part" id="speed"><div class="wrap">
+<h2>It runs on a normal computer</h2>
+<p>These are times with real <i>M. tuberculosis</i> data on a Mac mini M4 with 4 threads. Both scales are logarithmic: each line is ten times the one before.</p>
+{{figure speed|Reading 8.5 million reads takes 10.5 seconds and 26 MB of memory. [All the measurements](/benchmarks/)}}
+</div></section>
+
+<section class="part" id="cite"><div class="wrap">
+<h2>How to cite pathotypr</h2>
+<p>If it helped you, please cite the paper. Choose a format and copy it.</p>
+{{cite}}
+</div></section>
+</main>

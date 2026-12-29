@@ -1,0 +1,350 @@
+{
+ "version": "1.0.3",
+ "commands": {
+  "train": {
+   "usage": "pathotypr train [OPTIONS] --input <INPUT> --output <OUTPUT>",
+   "options": {
+    "input": {
+     "short": "i",
+     "value": true,
+     "default": ""
+    },
+    "output": {
+     "short": "o",
+     "value": true,
+     "default": ""
+    },
+    "kmer-size": {
+     "short": "k",
+     "value": true,
+     "default": "21"
+    },
+    "test-split": {
+     "short": "s",
+     "value": true,
+     "default": "0.2"
+    },
+    "threads": {
+     "short": "t",
+     "value": true,
+     "default": ""
+    },
+    "cv-folds": {
+     "short": "",
+     "value": true,
+     "default": ""
+    },
+    "verbose": {
+     "short": "v",
+     "value": false,
+     "default": ""
+    },
+    "max-depth": {
+     "short": "",
+     "value": true,
+     "default": "20"
+    },
+    "min-samples-leaf": {
+     "short": "",
+     "value": true,
+     "default": "1"
+    },
+    "help": {
+     "short": "h",
+     "value": false,
+     "default": ""
+    }
+   }
+  },
+  "predict": {
+   "usage": "pathotypr predict [OPTIONS] --input <INPUT> --model <MODEL> --output <OUTPUT>",
+   "options": {
+    "input": {
+     "short": "i",
+     "value": true,
+     "default": ""
+    },
+    "model": {
+     "short": "m",
+     "value": true,
+     "default": ""
+    },
+    "output": {
+     "short": "o",
+     "value": true,
+     "default": ""
+    },
+    "threads": {
+     "short": "t",
+     "value": true,
+     "default": ""
+    },
+    "excel": {
+     "short": "",
+     "value": false,
+     "default": ""
+    },
+    "verbose": {
+     "short": "v",
+     "value": false,
+     "default": ""
+    },
+    "help": {
+     "short": "h",
+     "value": false,
+     "default": ""
+    }
+   }
+  },
+  "classify": {
+   "usage": "pathotypr classify [OPTIONS] --markers <TSV_POS> --reference <REF_FASTA> --output-prefix <OFILE>",
+   "options": {
+    "markers": {
+     "short": "m",
+     "value": true,
+     "default": ""
+    },
+    "reference": {
+     "short": "r",
+     "value": true,
+     "default": ""
+    },
+    "input-list": {
+     "short": "l",
+     "value": true,
+     "default": ""
+    },
+    "input": {
+     "short": "i",
+     "value": true,
+     "default": ""
+    },
+    "input-files": {
+     "short": "",
+     "value": true,
+     "default": ""
+    },
+    "gff": {
+     "short": "",
+     "value": true,
+     "default": ""
+    },
+    "verbose": {
+     "short": "v",
+     "value": false,
+     "default": ""
+    },
+    "gff-files": {
+     "short": "",
+     "value": true,
+     "default": ""
+    },
+    "output-prefix": {
+     "short": "o",
+     "value": true,
+     "default": ""
+    },
+    "kmer-size": {
+     "short": "",
+     "value": true,
+     "default": "31"
+    },
+    "threads": {
+     "short": "t",
+     "value": true,
+     "default": ""
+    },
+    "nested-classification": {
+     "short": "",
+     "value": false,
+     "default": ""
+    },
+    "min-flank-bases": {
+     "short": "",
+     "value": true,
+     "default": "10"
+    },
+    "output-masked-fasta": {
+     "short": "",
+     "value": false,
+     "default": ""
+    },
+    "excel": {
+     "short": "",
+     "value": false,
+     "default": ""
+    },
+    "help": {
+     "short": "h",
+     "value": false,
+     "default": ""
+    }
+   }
+  },
+  "split-fastq": {
+   "usage": "pathotypr split-fastq [OPTIONS] --reference <REFERENCE> --markers <MARKERS>",
+   "options": {
+    "input": {
+     "short": "i",
+     "value": true,
+     "default": ""
+    },
+    "input-list": {
+     "short": "l",
+     "value": true,
+     "default": ""
+    },
+    "paired": {
+     "short": "",
+     "value": false,
+     "default": ""
+    },
+    "no-auto-paired": {
+     "short": "",
+     "value": false,
+     "default": ""
+    },
+    "reference": {
+     "short": "r",
+     "value": true,
+     "default": ""
+    },
+    "markers": {
+     "short": "m",
+     "value": true,
+     "default": ""
+    },
+    "verbose": {
+     "short": "v",
+     "value": false,
+     "default": ""
+    },
+    "threads": {
+     "short": "t",
+     "value": true,
+     "default": ""
+    },
+    "output-prefix": {
+     "short": "o",
+     "value": true,
+     "default": "split"
+    },
+    "min-depth": {
+     "short": "",
+     "value": true,
+     "default": "10"
+    },
+    "min-alt-percent": {
+     "short": "",
+     "value": true,
+     "default": "95"
+    },
+    "no-anchor-rescue": {
+     "short": "",
+     "value": false,
+     "default": ""
+    },
+    "nested-classification": {
+     "short": "",
+     "value": false,
+     "default": ""
+    },
+    "kmer-size": {
+     "short": "k",
+     "value": true,
+     "default": "31"
+    },
+    "excel": {
+     "short": "",
+     "value": false,
+     "default": ""
+    },
+    "help": {
+     "short": "h",
+     "value": false,
+     "default": ""
+    }
+   }
+  },
+  "match": {
+   "usage": "pathotypr match [OPTIONS] --references <REFERENCES>",
+   "options": {
+    "input": {
+     "short": "i",
+     "value": true,
+     "default": ""
+    },
+    "input-list": {
+     "short": "l",
+     "value": true,
+     "default": ""
+    },
+    "paired": {
+     "short": "",
+     "value": false,
+     "default": ""
+    },
+    "no-auto-paired": {
+     "short": "",
+     "value": false,
+     "default": ""
+    },
+    "references": {
+     "short": "r",
+     "value": true,
+     "default": ""
+    },
+    "output": {
+     "short": "o",
+     "value": true,
+     "default": ""
+    },
+    "verbose": {
+     "short": "v",
+     "value": false,
+     "default": ""
+    },
+    "kmer-size": {
+     "short": "k",
+     "value": true,
+     "default": "31"
+    },
+    "threads": {
+     "short": "t",
+     "value": true,
+     "default": ""
+    },
+    "early-stop-confidence": {
+     "short": "",
+     "value": true,
+     "default": "0"
+    },
+    "early-stop-min-kmers": {
+     "short": "",
+     "value": true,
+     "default": "1000000"
+    },
+    "strict-percentages": {
+     "short": "",
+     "value": false,
+     "default": ""
+    },
+    "excel": {
+     "short": "",
+     "value": false,
+     "default": ""
+    },
+    "min-kmer-count": {
+     "short": "",
+     "value": true,
+     "default": "1"
+    },
+    "help": {
+     "short": "h",
+     "value": false,
+     "default": ""
+    }
+   }
+  }
+ }
+}

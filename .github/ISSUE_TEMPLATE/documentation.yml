@@ -10,13 +10,13 @@ body:
         because people act on it. Reports of either are welcome.
 
         Small fixes are often faster to send directly: every page on the site has
-        an edit button that opens a pull request against `docs/`.
+        an "Edit this page" link that opens a pull request against `docs/pages/`.
 
   - type: input
     id: page
     attributes:
       label: Which page?
-      description: The URL on the documentation site, or the path under docs/.
+      description: The URL on the documentation site, or the path under docs/pages/.
       placeholder: "e.g. https://pathogenomics-lab.github.io/pathotypr/marker_format/"
     validations:
       required: true

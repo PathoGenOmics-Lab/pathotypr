@@ -83,8 +83,21 @@ The short version:
 
 - Rust: follow `rustfmt` defaults.
 - Tests: unit tests for new functions, integration tests for new CLI commands.
-- Docs: update the relevant pages under `docs/`. Every page on the site has an
-  edit button that opens a pull request for you.
+- Docs: update the relevant pages under `docs/pages/`. Every page on the site has
+  an "Edit this page" link that opens a pull request for you.
+
+To see the site on your computer you only need a recent Node (we use 24):
+
+```bash
+node docs/serve.mjs  # builds the site and shows it at http://localhost:8000/pathotypr/
+node docs/check.mjs  # checks the links, options and numbers
+```
+
+The figures are drawn by the files in `docs/figures/` when the site is built. If
+an option of a command changes, `docs/tools/make_examples.py` updates the examples
+and the options that the checks compare with the pages.
+If a window of the app changes, `docs/tools/app_pictures.mjs` shows how to take
+its pictures again.
 
 Every pull request is built and tested by CI. All checks must pass before it can
 be merged.
