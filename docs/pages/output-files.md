@@ -29,6 +29,23 @@ The names start with what you wrote in `-o`. With `-o lineage`, the summary is `
 
 `Unclassified` in `major_lineage` means that no lineage has markers present.
 
+## Loci read with two alleles {#two-allele-loci}
+
+Written by `split-fastq` with `--whole-genome-mixture`, one row for each
+position of the reference the sample read with two alleles.
+
+| Column | What it says |
+|---|---|
+| `position` | The position in the reference, counted from 1 |
+| `ref_count` | Reads carrying the reference's own base |
+| `alt_count` | Reads carrying another one |
+| `minor_percent` | The share of the reads held by whichever allele is in the minority |
+| `counted` | Whether the locus counts towards the answer. `no` where the depth is over 1.25 times the sample's median, which says the window is there more than once |
+
+Every locus is listed, counted or not, so the number in the summary can be
+checked. What the scan is for is in [Two strains the panel cannot
+see](/split-fastq/#whole-genome-mixture).
+
 ## One strain or more {#mixture-columns}
 
 The markers of a single strain all agree. In a sample with two strains they do not, and the last two columns say it.

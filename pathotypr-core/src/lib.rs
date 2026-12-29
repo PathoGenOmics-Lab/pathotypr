@@ -37,6 +37,7 @@ pub mod train;
 // Supporting modules
 pub mod common;
 pub mod errors;
+pub mod heterozygosity;
 pub mod lineage;
 pub mod excel;
 pub mod fasta_io;

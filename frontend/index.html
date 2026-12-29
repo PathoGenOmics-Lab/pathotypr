@@ -1266,6 +1266,13 @@
                         <span class="toggle-text">Nested <span class="help-tooltip">?<span class="tooltip-content">Enable hierarchical lineage calling for split-kmer results when parent and child lineage markers coexist.</span></span><small>Hierarchical lineages</small></span>
                       </label>
                     </div>
+                    <div class="toggle-option">
+                      <input type="checkbox" id="splitfq-whole-genome-mixture" checked>
+                      <label class="toggle-label" for="splitfq-whole-genome-mixture">
+                        <span class="toggle-switch"></span>
+                        <span class="toggle-text">Mixture beyond the panel <span class="help-tooltip">?<span class="tooltip-content">Look for two strains over every position of the reference, not only where the panel has a marker. It is the only way to see two strains of the same sublineage, and it costs a second pass over the reads.</span></span><small>Reads the whole genome</small></span>
+                      </label>
+                    </div>
                   </div>
                   <button type="button" class="btn-defaults" data-tool="splitfq">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

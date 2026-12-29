@@ -1214,6 +1214,8 @@ async function handleSplitFastqSubmit(e) {
 
     const paired = document.getElementById('splitfq-paired').checked;
     const nestedClassification = document.getElementById('splitfq-nested').checked;
+    // On unless the user turns it off: see the switch's own help text.
+    const wholeGenomeMixture = document.getElementById('splitfq-whole-genome-mixture').checked;
 
     let input = null;
     let inputList = null;
@@ -1245,7 +1247,8 @@ async function handleSplitFastqSubmit(e) {
         output_prefix: outputPrefix,
         min_depth: minDepth.value,
         min_alt_percent: minAltPercent.value,
-        nested_classification: nestedClassification
+        nested_classification: nestedClassification,
+        whole_genome_mixture: wholeGenomeMixture
       },
       onResult: async (result, runId) =>
         handleSplitFastqResult(result, runId)

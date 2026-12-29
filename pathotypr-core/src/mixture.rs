@@ -232,7 +232,13 @@ pub enum Verdict {
 impl Verdict {
     pub fn as_str(self) -> &'static str {
         match self {
-            Verdict::Clonal => "clonal",
+            // Not "clonal": what was tested is that one lineage accounts for
+            // every marker the sample could read, which is a weaker statement
+            // than one strain. Two strains of a lineage the panel does not
+            // divide any further read exactly like one, and the word has to
+            // leave room for that. How far the panel could look is reported
+            // alongside, as [`Reach`].
+            Verdict::Clonal => "single_lineage",
             Verdict::Possible => "possible_mixture",
             Verdict::Mixed => "mixture",
         }
@@ -369,22 +375,98 @@ impl fmt::Display for Signal {
     }
 }
 
+/// How far down the panel could still have told two strains apart.
+///
+/// A panel of lineage markers sees a mixture only where the two strains carry
+/// different alleles at one of its markers, which means belonging to different
+/// groups of the panel. Below the lineage a sample resolves to, the markers
+/// the panel defines are the only chance it had of splitting that lineage, so
+/// their number is the reach of the answer: `below: 0` says that two strains
+/// of this lineage could not have been seen at all, and no verdict of
+/// [`Verdict::Clonal`] on this sample means more than "one lineage".
+///
+/// Measured on two strains of the same sublineage mixed 70/30 in vitro
+/// (ERR221628): both carry the same 55 markers as either strain alone, and the
+/// panel defines 8 markers below the lineage they share, all read as
+/// reference, so neither strain is in either subgroup and nothing could have
+/// separated them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reach {
+    /// The lineage the sample resolved to.
+    pub label: String,
+    /// Markers the panel defines below it, over every sublineage of it.
+    pub below: usize,
+    /// How many of those the sample could read either way. Markers it could
+    /// not read are no chance at all.
+    pub read: usize,
+}
+
+impl fmt::Display for Reach {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "panel_reach={}(below={}", self.label, self.below)?;
+        if self.below > 0 {
+            write!(f, ",read={}", self.read)?;
+        }
+        f.write_str(")")
+    }
+}
+
 /// The verdict for one sample and the reasons behind it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MixtureReport {
     pub signals: Vec<Signal>,
+    /// How far the panel could look below the lineage the sample resolved to.
+    /// Reported when nothing else is, since a verdict of one lineage is only
+    /// worth as much as the chance the panel had of finding a second.
+    pub reach: Option<Reach>,
+    /// What the whole genome said, for the samples where it was asked: the
+    /// loci read with two alleles, panel or no panel. This is the only thing
+    /// that sees two strains of a lineage the panel does not divide, which is
+    /// what [`Reach`] with `below: 0` warns about.
+    pub whole_genome: Option<crate::heterozygosity::Heterozygosity>,
 }
 
 impl MixtureReport {
-    /// The strongest verdict any signal supports.
+    /// The strongest verdict the evidence supports, from the panel or from
+    /// the genome as a whole.
     pub fn verdict(&self) -> Verdict {
-        self.signals.iter().map(Signal::verdict).max().unwrap_or(Verdict::Clonal)
+        let from_panel = self.signals.iter().map(Signal::verdict).max();
+        let from_genome = self
+            .whole_genome
+            .as_ref()
+            .filter(|found| found.is_mixed())
+            .map(|_| Verdict::Mixed);
+        from_panel.into_iter().chain(from_genome).max().unwrap_or(Verdict::Clonal)
     }
 
-    /// The signals as one column, in the order they are reported.
+    /// The reasons as one column: the panel's signals, or how far the panel
+    /// could look when it has none, and then what the whole genome said where
+    /// it was asked.
     pub fn evidence(&self) -> String {
-        self.signals.iter().map(Signal::to_string).collect::<Vec<_>>().join(" ")
+        let mut parts: Vec<String> = if self.signals.is_empty() {
+            self.reach.iter().map(Reach::to_string).collect()
+        } else {
+            self.signals.iter().map(Signal::to_string).collect()
+        };
+        parts.extend(self.whole_genome.iter().map(|found| found.to_string()));
+        parts.join(" ")
     }
+}
+
+/// What the panel still had below `branch`: the markers of every sublineage of
+/// it, and how many of them the sample read either way.
+fn reach_below(
+    evidence: &HashMap<String, LabelEvidence>,
+    branch: &str,
+) -> Reach {
+    let prefix = format!("{};", branch);
+    let (below, read) = evidence
+        .iter()
+        .filter(|(label, _)| label.starts_with(&prefix))
+        .fold((0, 0), |(below, read), (_, counts)| {
+            (below + counts.panel_total(), read + counts.readable())
+        });
+    Reach { label: branch.to_string(), below, read }
 }
 
 /// Closes a signal's bracket, naming the markers of that label the sample
@@ -560,7 +642,8 @@ pub fn assess(
 
     collapse_ancestors(&mut signals);
     signals.sort_by(|a, b| a.kind().cmp(&b.kind()).then_with(|| a.label().cmp(b.label())));
-    MixtureReport { signals }
+    let reach = branch.as_deref().map(|branch| reach_below(evidence, branch));
+    MixtureReport { signals, reach, whole_genome: None }
 }
 
 /// The branch every other label is judged against: the deepest lineage the
@@ -699,7 +782,41 @@ mod tests {
         ]);
         let report = assess(&counts, "L4;L4.3", &Thresholds::default());
         assert_eq!(report.verdict(), Verdict::Clonal);
-        assert_eq!(report.evidence(), "");
+        // Nothing contradicts the call, and the panel has nothing below the
+        // lineage it resolved to: two strains of it would read the same way.
+        assert_eq!(report.evidence(), "panel_reach=L4;L4.3(below=0)");
+    }
+
+    #[test]
+    fn the_reach_counts_the_markers_the_panel_still_had_below_the_call() {
+        // The same clonal sample, with a subgroup of the called lineage in the
+        // panel: ten markers, all read, none present. A second strain of that
+        // subgroup would have shown, so the answer reaches further down than
+        // it does when the panel bottoms out.
+        let counts = evidence(&[
+            ("L4", present(12, 0)),
+            ("L4;L4.3", present(8, 0)),
+            ("L4;L4.3;L4.3.4", present(0, 10)),
+        ]);
+        let report = assess(&counts, "L4;L4.3", &Thresholds::default());
+        assert_eq!(report.verdict(), Verdict::Clonal);
+        assert_eq!(report.evidence(), "panel_reach=L4;L4.3(below=10,read=10)");
+    }
+
+    #[test]
+    fn markers_below_the_call_that_went_unread_were_no_chance_at_all() {
+        // Ten markers below the call, none of them readable: the panel had
+        // them, this sample did not, and the reach says so.
+        let counts = evidence(&[
+            ("L4", present(12, 0)),
+            ("L4;L4.3", present(8, 0)),
+            (
+                "L4;L4.3;L4.3.4",
+                LabelEvidence { undetermined: 10, ..Default::default() },
+            ),
+        ]);
+        let report = assess(&counts, "L4;L4.3", &Thresholds::default());
+        assert_eq!(report.evidence(), "panel_reach=L4;L4.3(below=10,read=0)");
     }
 
     #[test]
@@ -805,7 +922,7 @@ mod tests {
         )]);
         let report = assess(&counts, "L7", &Thresholds::default());
         assert_eq!(report.verdict(), Verdict::Clonal);
-        assert_eq!(report.evidence(), "");
+        assert_eq!(report.evidence(), "panel_reach=L7(below=0)");
     }
 
     #[test]
@@ -1078,7 +1195,10 @@ mod tests {
         ]);
         let report = assess(&counts, "L4", &Thresholds::default());
         assert_eq!(report.verdict(), Verdict::Clonal);
-        assert_eq!(report.evidence(), "");
+        // No signal, and the column then says how far the panel could look
+        // rather than staying empty: a verdict of one lineage means what the
+        // panel can see, and here it decided every marker it holds.
+        assert_eq!(report.evidence(), "panel_reach=L4(below=0)");
     }
 
     #[test]

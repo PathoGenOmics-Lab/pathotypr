@@ -249,6 +249,11 @@
      "value": false,
      "default": ""
     },
+    "whole-genome-mixture": {
+     "default": "",
+     "short": "",
+     "value": false
+    },
     "kmer-size": {
      "short": "k",
      "value": true,

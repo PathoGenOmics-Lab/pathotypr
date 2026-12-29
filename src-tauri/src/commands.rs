@@ -386,6 +386,10 @@ pub struct SplitFastqParams {
     /// unset it stays off, so those markers are read rather than reported
     /// unread.
     pub no_anchor_rescue: Option<bool>,
+    /// Look for two strains over the whole reference and not only where the
+    /// panel has a marker. Left unset it stays on, which is what the panel
+    /// alone cannot answer.
+    pub whole_genome_mixture: Option<bool>,
 }
 
 #[tauri::command]
@@ -456,6 +460,11 @@ pub async fn run_split_fastq(
             kmer_size: params
                 .kmer_size
                 .unwrap_or(pathotypr_core::split_kmer::DEFAULT_MARKER_KMER_LEN),
+            // On by default: two strains of one sublineage differ nowhere in
+            // the panel, so without this pass the app would call them a single
+            // lineage. It costs a second pass over the reads, and the switch in
+            // the panel turns it off for a run that does not need it.
+            whole_genome_mixture: params.whole_genome_mixture.unwrap_or(true),
             excel: params.excel.unwrap_or(true),
             cancel_token: Some(cancel_token.clone()),
         };

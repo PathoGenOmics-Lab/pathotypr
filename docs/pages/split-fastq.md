@@ -53,6 +53,7 @@ pathotypr split-fastq -l reads.tsv -m panel.tsv -r reference.fasta -o run
 | `--paired` | off | Takes the files two by two, in the order you write them |
 | `--no-auto-paired` | off | Each file is a sample of its own |
 | `--no-anchor-rescue` | off | Does not use the anchors. It is faster and leaves more markers without an answer |
+| `--whole-genome-mixture` | on | Looks for two strains over every position of the reference, and not only where the panel has a marker |
 | `-k`, `--kmer-size` | `31` | Length of the k-mers, from 1 to 31. An odd number puts the change in the centre |
 | `--excel` | off | Writes Excel files too |
 | `-t`, `--threads` | all | Processors to use |
@@ -90,3 +91,47 @@ The first marker was read by its left anchor, with 22 reads. All the columns are
 :::warn With a resistance panel, look at the undetermined markers.
 A drug with no marker found, and with markers that could not be read, is not shown to be susceptible.
 :::
+
+
+## Two strains the panel cannot see {#whole-genome-mixture}
+
+A panel finds a mixture only where the two strains carry different alleles at
+one of its markers. Two strains of the same sublineage carry the same markers,
+so the panel reads them as one and says `single_lineage`, with a `panel_reach`
+that shows how little chance it had.
+
+`--whole-genome-mixture` asks the same question of every position of the
+reference. It is on by default and costs a second pass over the reads; turn it
+off with `--whole-genome-mixture=false` when the run does not need it.
+
+It aligns nothing. A read carrying a change in the middle of a window gives the
+reference's k-mer for that window with its middle base swapped, so putting the
+base back finds the locus. Four things keep the answer from being noise:
+
+- Only windows the reference holds **once** are read. One it holds twice pools
+  the reads of two places, which is two alleles at one locus by construction.
+- The base in the middle, the one that decides the locus, has to be called at
+  Phred 20 or better. A read with no quality at all decides nothing.
+- A locus has to be read at `--min-depth`, and at most **1.25 times the
+  sample's own median depth**. Above that the window is there twice, however
+  pure the sample.
+- The minor allele has to hold at least 5% of the locus, and 5 reads of it.
+
+A sample is called mixed at **250 loci or more**. Measured on mixtures made in
+the laboratory from two clinical isolates each, and on the pure strains they
+came from: 352, 343, 1169 and 2812 loci against 138 and 142.
+
+The k-mer has to have a middle base, so this needs an odd `--kmer-size`: with
+an even one the reads of the minus strand place their allele one base along,
+and the run is refused rather than reporting twice the loci at half the share.
+
+:::warn It says there are two strains, not which ones.
+The mixtures it finds and the panel cannot are the ones where no marker tells
+the strains apart, so there is nothing left to name the second one with. It
+carries no mapping quality either, and masks no gene family by name, which is
+what a tool built for this does.
+:::
+
+The loci themselves are written to `lineage_<sample>_two_allele_loci.tsv`, one
+row per position read with two alleles, counted or not, so the number in the
+summary can be checked.
