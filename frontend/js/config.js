@@ -8,7 +8,8 @@ export const processSteps = {
   predict: ['Loading model', 'Processing sequences', 'Classifying'],
   classify: ['Loading markers', 'Building k-mers', 'Classifying genomes'],
   'split-fastq': ['Indexing reference', 'Processing reads', 'Genotyping'],
-  match: ['Indexing references', 'Processing reads', 'Matching']
+  match: ['Indexing references', 'Processing reads', 'Matching'],
+  lof: ['Reading the genes', 'Laying anchors', 'Reading the genomes']
 };
 
 // Panel information for navigation
@@ -42,6 +43,11 @@ export const panelInfo = {
     iconPath: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>',
     title: 'Match Reference',
     description: 'Find best matching reference for each sample'
+  },
+  'lof': {
+    iconPath: '<path d="M3 12h4l2-5 3 10 2-5h7"/><path d="M3 5h2M19 19h2"/>',
+    title: 'Gene Loss',
+    description: 'Read whether a gene lost its function, from assemblies or reads'
   }
 };
 
@@ -64,7 +70,7 @@ export const defaultParameters = {
     'classify-nested': false
   },
   splitfq: {
-    'splitfq-kmer': 21,
+    'splitfq-kmer': 31,
     'splitfq-min-depth': 10,
     'splitfq-min-alt': 95,
     'splitfq-threads': '',
@@ -72,9 +78,17 @@ export const defaultParameters = {
     'splitfq-nested': false
   },
   match: {
-    'match-kmer': 21,
+    'match-kmer': 31,
     'match-threads': '',
     'match-min-kmer-count': 1
+  },
+  lof: {
+    'lof-kmer': 21,
+    'lof-step': 30,
+    'lof-min-read': 0.5,
+    'lof-min-reads': 5,
+    'lof-min-share': 0.6,
+    'lof-threads': ''
   }
 };
 
@@ -150,5 +164,6 @@ export const categoryMap = {
   'predict': 'ml',
   'classify': 'genotyping',
   'split-fastq': 'genotyping',
-  'match': 'utils'
+  'match': 'utils',
+  'lof': 'genotyping'
 };

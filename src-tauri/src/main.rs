@@ -24,6 +24,7 @@ fn main() {
             commands::run_classify,
             commands::run_split_fastq,
             commands::run_match,
+            commands::run_lof,
             commands::download_file,
             commands::cancel_task,
             commands::is_task_running,

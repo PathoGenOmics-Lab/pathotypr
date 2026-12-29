@@ -45,6 +45,9 @@ pathotypr is a Rust toolkit that classifies microbial genomes into lineages and 
 | **`classify`** | Call known markers (SNPs, MNVs and small indels) in assemblies | FASTA + markers | [docs](https://pathogenomics-lab.github.io/pathotypr/classify/) |
 | **`split-fastq`** | Alignment-free genotyping from reads | FASTQ + markers | [docs](https://pathogenomics-lab.github.io/pathotypr/split-fastq/) |
 | **`match`** | Find the closest reference genome | FASTQ + references | [docs](https://pathogenomics-lab.github.io/pathotypr/match/) |
+| **`lof`** | Read loss of function per gene, for catalogue rules a panel cannot carry | FASTA or FASTQ + genes | [docs](https://pathogenomics-lab.github.io/pathotypr/lof/) |
+
+Both marker commands end their summary with two columns that say whether **one** lineage accounts for every marker that was read, and name the lineages and read shares when it does not. See [Mixture columns](https://pathogenomics-lab.github.io/pathotypr/output-files/#mixture-columns).
 
 > [!NOTE]
 > Nothing is hard-coded to one organism: the marker panel you supply defines what is typed. In practice pathotypr has only been validated on the *M. tuberculosis* complex, so treat other organisms as exploratory and check them against a truth set you trust.
@@ -108,7 +111,7 @@ Everything lives at **[pathogenomics-lab.github.io/pathotypr](https://pathogenom
 | [Output files](https://pathogenomics-lab.github.io/pathotypr/output-files/) | Every column of every file |
 | [Desktop GUI](https://pathogenomics-lab.github.io/pathotypr/gui/) | The app, and building it |
 | [Algorithms](https://pathogenomics-lab.github.io/pathotypr/algorithms/) | How each module works |
-| [Benchmarks](https://pathogenomics-lab.github.io/pathotypr/benchmarks/) | Speed, memory and tool comparison |
+| [Benchmarks](https://pathogenomics-lab.github.io/pathotypr/benchmarks/) | Speed and memory, also next to fastlin |
 | [FAQ](https://pathogenomics-lab.github.io/pathotypr/faq/) | Common problems |
 
 ## Citation

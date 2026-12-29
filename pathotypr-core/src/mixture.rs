@@ -5,7 +5,7 @@
 //! cannot show, so the panel itself is read a second time here, asking not
 //! which lineage won but whether one lineage can account for what was seen.
 //!
-//! Three things give a mixture away, and all three need absence to be told
+//! Four things give a mixture away, and all of them need absence to be told
 //! apart from silence. A marker that could be read neither way is no evidence,
 //! which is why [`LabelEvidence`] keeps `undetermined` out of every share it
 //! computes (see the `_undetermined` outputs).
@@ -19,13 +19,17 @@
 //!    markers fell under the threshold, or at a lineage that is not really
 //!    there. Both are worth a warning rather than a silent call.
 //! 3. Reads carrying a marker's variant at a share too low to call it present.
-//!    One such marker is noise; several of them on the same lineage are a
-//!    second population, and the share they sit at estimates how much of the
-//!    sample it is. Only depth can show this, so it is left empty for an
-//!    assembly: a contig holding both alleles of a marker is a duplicated
-//!    region or a k-mer from elsewhere far more often than it is two strains,
-//!    which is why the scan reports those markers as unread rather than
-//!    present.
+//!    One marker's share is noise at two or three reads, so what counts is the
+//!    share of the reads at **every** locus of that lineage: a strain carries
+//!    its variants at all of them and an error carries one. That share
+//!    estimates how much of the sample the population is, and grades the
+//!    verdict, since a lineage at one or two percent is as often DNA from a
+//!    neighbouring sample as a second strain. Only reads can show this.
+//! 4. Both alleles of a marker, where nothing can say which copy of the locus
+//!    was read. For one position that is a duplicated region or a k-mer from
+//!    elsewhere, which is why the scan reports such markers as unread rather
+//!    than present; for the whole marker set of one lineage it is two strains
+//!    in one assembly, which is the only reading an assembly gives of them.
 //!
 //! The thresholds live in [`Thresholds`] rather than on the command line: they
 //! are part of the criterion, not of a run.
@@ -40,7 +44,39 @@ pub const MIN_SUBTHRESHOLD_READS: u32 = 2;
 /// And so is a variant under this share of the reads at its locus, however many
 /// reads carry it. Deep enough, a persistent error passes
 /// `MIN_SUBTHRESHOLD_READS` on its own.
-pub const MIN_SUBTHRESHOLD_PERCENT: f32 = 5.0;
+///
+/// This is the floor for one marker, and it is low because one marker is not
+/// what the criterion judges: what rules a lineage in or out is
+/// [`MIN_LABEL_ALLELE_PERCENT`], the share of the reads at **all** of that
+/// lineage's loci. A floor of five percent per marker was keeping a second
+/// strain under five percent of the sample out of the warning altogether, and
+/// a strain at three percent carries all of its lineage's markers at three
+/// percent, which no error does.
+pub const MIN_SUBTHRESHOLD_PERCENT: f32 = 1.0;
+
+/// What a lineage's share of the reads has to reach before the sample is
+/// called mixed rather than warned about.
+///
+/// Measured on two real samples of one sequencing project. ERR221623 holds two
+/// strains of L1 at 23% and 70%: that is a mixture. ERR221646 is a clonal L4.9
+/// that carries the whole path of L2.2.1, the lineage of the three samples
+/// sequenced alongside it, at 1.5%: that is their DNA in its lane, not a
+/// second strain in the patient. Both are worth reporting and only the first
+/// is worth asserting, so the share grades the verdict and the column says
+/// what it was.
+pub const MIXTURE_ALLELE_PERCENT: f32 = 5.0;
+
+/// What the reads at a lineage's loci, all of them, have to carry before the
+/// lineage counts as a population of its own.
+///
+/// Measured on a real sample, ERR221623, which holds two strains of L1 at 28%
+/// and 70%: the labels that no strain of the sample belongs to still collected
+/// stray reads, one to four markers each, but summed over every marker the
+/// panel defines for them those came to 0.01% to 0.05%, and 0.61% in the worst
+/// case, a single marker with four reads on a label of six. Summing over the
+/// whole label is what tells the two apart, because an error is one locus and
+/// a strain is every locus of its lineage.
+pub const MIN_LABEL_ALLELE_PERCENT: f32 = 1.0;
 
 /// How one lineage label of the panel was read in one sample.
 ///
@@ -62,6 +98,20 @@ pub struct LabelEvidence {
     /// The share of reads carrying the variant at each of those markers, where
     /// reads were counted. Empty for an assembly, which has no depth.
     pub subthreshold_percent: Vec<f32>,
+    /// Reads carrying the variant at every locus of this label the sample read
+    /// and did not call present, and how deeply those loci were read. Their
+    /// ratio is what [`MIN_LABEL_ALLELE_PERCENT`] is tested against: one
+    /// marker's share is noisy at two or three reads, and summing the lineage
+    /// is what separates a small population from a stray error. Zero for an
+    /// assembly, which counts no reads.
+    pub alt_reads: u32,
+    pub locus_depth: u32,
+    /// Markers of this label where the sample showed **both** alleles and
+    /// nothing could say which copy of the locus it read. A duplicated region
+    /// does that to the markers at one position; two strains do it to the
+    /// markers of a whole lineage, which is the only reading an assembly can
+    /// give of a sample that holds two of them.
+    pub both_alleles: usize,
 }
 
 impl LabelEvidence {
@@ -98,6 +148,26 @@ impl LabelEvidence {
         }
     }
 
+    /// The share of the reads at this label's loci that carry its variants,
+    /// over every locus the sample read and did not call present.
+    ///
+    /// This is the estimate of how much of the sample that population is, and
+    /// the figure the criterion decides on. `None` where no reads were
+    /// counted, which is every assembly.
+    pub fn allele_share(&self) -> Option<f32> {
+        match self.locus_depth {
+            0 => None,
+            depth => Some(self.alt_reads as f32 / depth as f32 * 100.0),
+        }
+    }
+
+    /// The share reported next to a subthreshold signal: the one the verdict
+    /// was decided on where reads were counted, and the middle of the markers'
+    /// own shares otherwise.
+    pub fn reported_share(&self) -> Option<f32> {
+        self.allele_share().or_else(|| self.median_subthreshold_percent())
+    }
+
     /// The middle of the shares below the threshold, which estimates how much
     /// of the sample that population is.
     ///
@@ -113,7 +183,7 @@ impl LabelEvidence {
         let mut sorted = self.subthreshold_percent.clone();
         sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         let mid = sorted.len() / 2;
-        Some(if sorted.len() % 2 == 0 {
+        Some(if sorted.len().is_multiple_of(2) {
             (sorted[mid - 1] + sorted[mid]) / 2.0
         } else {
             sorted[mid]
@@ -215,6 +285,14 @@ pub enum Signal {
         percent: Option<f32>,
         whole: bool,
     },
+    /// A lineage whose markers the sample carries **both** alleles of, where
+    /// nothing could say which copy of the locus was read. Two strains in one
+    /// assembly leave exactly this, since the scan reports those markers as
+    /// unread rather than present.
+    ///
+    /// `whole` says whether that is most of the lineage's panel, which a
+    /// duplicated region never is: it covers the markers at one position.
+    BothAlleles { label: String, markers: usize, panel: usize, whole: bool },
     /// The called lineage's own markers disagree: some present, some read as
     /// reference, so part of the sample does not belong to the call.
     IncompleteCall { label: String, present: usize, absent: usize },
@@ -227,6 +305,7 @@ impl Signal {
             Signal::ConflictingLineage { label, .. }
             | Signal::PartialLineage { label, .. }
             | Signal::SubThresholdAllele { label, .. }
+            | Signal::BothAlleles { label, .. }
             | Signal::IncompleteCall { label, .. } => label,
         }
     }
@@ -236,7 +315,8 @@ impl Signal {
             Signal::ConflictingLineage { .. } => 0,
             Signal::PartialLineage { .. } => 1,
             Signal::SubThresholdAllele { .. } => 2,
-            Signal::IncompleteCall { .. } => 3,
+            Signal::BothAlleles { .. } => 3,
+            Signal::IncompleteCall { .. } => 4,
         }
     }
 
@@ -247,8 +327,20 @@ impl Signal {
             // not a second population: that is the same floor the markers
             // found present answer to, and without it the strongest verdict
             // was the one with no floor at all.
-            Signal::SubThresholdAllele { whole: true, .. } => Verdict::Mixed,
+            Signal::SubThresholdAllele { whole: true, percent, .. } => {
+                // A lineage read at a share two strains in one sample reach,
+                // rather than the one DNA from a neighbouring sample does.
+                match percent {
+                    Some(share) if *share < MIXTURE_ALLELE_PERCENT => Verdict::Possible,
+                    _ => Verdict::Mixed,
+                }
+            }
+            // Both alleles of most of a lineage's markers is two genomes in
+            // one file; a handful of them is a repeat the anchors could not
+            // tell apart, which is worth a warning and no more.
+            Signal::BothAlleles { whole: true, .. } => Verdict::Mixed,
             Signal::SubThresholdAllele { whole: false, .. }
+            | Signal::BothAlleles { whole: false, .. }
             | Signal::PartialLineage { .. }
             | Signal::IncompleteCall { .. } => Verdict::Possible,
         }
@@ -272,6 +364,9 @@ impl fmt::Display for Signal {
                     write!(f, ",{:.1}%", percent)?;
                 }
                 write_unread(f, *unread)
+            }
+            Signal::BothAlleles { label, markers, panel, .. } => {
+                write!(f, "both_alleles={}({}/{})", label, markers, panel)
             }
             Signal::IncompleteCall { label, present, absent } => {
                 write!(f, "incomplete_call={}({} present,{} absent)", label, present, absent)
@@ -469,7 +564,7 @@ pub fn assess(
     for label in labels {
         let counts = &evidence[label];
         let readable = counts.readable();
-        if readable == 0 {
+        if readable == 0 && counts.both_alleles == 0 {
             continue;
         }
         if branch.as_deref().is_some_and(|branch| is_on_path(label, branch)) {
@@ -512,14 +607,35 @@ pub fn assess(
         let on_branch = branch.as_deref().is_some_and(|branch| shares_branch(label, branch));
         let worth_reporting = !on_branch
             || contested.iter().any(|other| !shares_branch(label, other));
-        if counts.subthreshold >= thresholds.min_markers && worth_reporting {
+        // One marker's share is noisy at two or three reads, so what decides
+        // this is the share of the reads at every locus of the lineage, which
+        // an error cannot reach: summed that way, the stray reads of a label
+        // no strain of the sample belongs to come to a fraction of a percent.
+        let carries_allele = counts
+            .allele_share()
+            .map(|share| share >= MIN_LABEL_ALLELE_PERCENT)
+            .unwrap_or(true);
+        if counts.subthreshold >= thresholds.min_markers && worth_reporting && carries_allele {
             signals.push(Signal::SubThresholdAllele {
                 label: label.clone(),
                 markers: counts.subthreshold,
                 readable,
                 unread: counts.undetermined,
-                percent: counts.median_subthreshold_percent(),
+                percent: counts.reported_share(),
                 whole: read_enough(counts, thresholds),
+            });
+        }
+        // Both alleles of several of a lineage's markers, which is what two
+        // strains leave in one assembly. Off the called branch only: on it,
+        // the called lineage's own markers reading both ways is what
+        // `IncompleteCall` already says.
+        if !on_branch && counts.both_alleles >= thresholds.min_markers {
+            let panel = counts.panel_total();
+            signals.push(Signal::BothAlleles {
+                label: label.clone(),
+                markers: counts.both_alleles,
+                panel,
+                whole: counts.both_alleles as f32 >= thresholds.min_read_share * panel as f32,
             });
         }
     }
@@ -834,11 +950,10 @@ mod tests {
             (
                 "L2;L2.2",
                 LabelEvidence {
-                    present: 0,
                     absent: 6,
-                    undetermined: 0,
                     subthreshold: 4,
                     subthreshold_percent: vec![18.0, 22.0, 19.5, 21.0],
+                    ..Default::default()
                 },
             ),
         ]);
@@ -1029,6 +1144,94 @@ mod tests {
         let report = assess(&counts, "L4", &Thresholds::default());
         assert_eq!(report.verdict(), Verdict::Possible);
         assert_eq!(report.evidence(), "subthreshold_allele=L2;L2.2(2/2,8.0%,unread=7)");
+    }
+
+    #[test]
+    fn a_small_second_strain_is_found_by_the_share_of_its_whole_lineage() {
+        // Three percent of the reads, at every one of that lineage's eight
+        // loci. No single marker reaches the share a call needs, and under a
+        // five percent floor per marker none of them counted at all, but a
+        // lineage carrying three percent of the reads at all of its loci is a
+        // population, not an error.
+        let counts = evidence(&[
+            ("L4", present(56, 0)),
+            (
+                "L2;L2.2",
+                LabelEvidence {
+                    subthreshold: 8,
+                    subthreshold_percent: vec![2.6, 3.1, 2.9, 3.4, 3.0, 2.8, 3.2, 3.0],
+                    alt_reads: 24,
+                    locus_depth: 800,
+                    ..Default::default()
+                },
+            ),
+        ]);
+        let report = assess(&counts, "L4", &Thresholds::default());
+        // Reported, and not asserted: three percent is as much what a
+        // neighbouring sample leaves in a lane as what a second strain does.
+        assert_eq!(report.verdict(), Verdict::Possible);
+        assert_eq!(report.evidence(), "subthreshold_allele=L2;L2.2(8/8,3.0%)");
+    }
+
+    #[test]
+    fn stray_reads_over_a_lineage_are_not_a_population() {
+        // The shape measured on a real clonal sample: a couple of markers of
+        // some lineage the sample does not belong to collect a few reads each,
+        // while every other marker of that lineage collects none. Summed over
+        // the lineage that is a third of a percent, which no strain is.
+        let counts = evidence(&[
+            ("L4", present(56, 0)),
+            (
+                "A3",
+                LabelEvidence {
+                    absent: 18,
+                    subthreshold: 2,
+                    subthreshold_percent: vec![1.8, 2.0],
+                    alt_reads: 7,
+                    locus_depth: 2200,
+                    ..Default::default()
+                },
+            ),
+        ]);
+        let report = assess(&counts, "L4", &Thresholds::default());
+        assert_eq!(report.verdict(), Verdict::Clonal);
+        // No signal, and the column then says how far the panel could look
+        // rather than staying empty: a verdict of one lineage means what the
+        // panel can see, and here it decided every marker it holds.
+        assert_eq!(report.evidence(), "panel_reach=L4(below=0)");
+    }
+
+    #[test]
+    fn two_strains_in_one_assembly_show_both_alleles_of_a_lineage() {
+        // An assembly that kept both strains carries both alleles of every
+        // marker of the second lineage, and the scan can place neither, so it
+        // reports them as unread. That is the one reading an assembly gives of
+        // a sample holding two strains, and ignoring it leaves the clearest
+        // case of all unreported.
+        let counts = evidence(&[
+            ("L6", LabelEvidence { present: 2, absent: 9, undetermined: 66, both_alleles: 66, ..Default::default() }),
+            ("L4", LabelEvidence { undetermined: 54, both_alleles: 54, ..Default::default() }),
+        ]);
+        let report = assess(&counts, "L6", &Thresholds::default());
+        assert_eq!(report.verdict(), Verdict::Mixed);
+        assert_eq!(report.evidence(), "both_alleles=L4(54/54) incomplete_call=L6(2 present,9 absent)");
+    }
+
+    #[test]
+    fn a_duplicated_region_shows_both_alleles_of_a_few_markers_only() {
+        // A repeat the anchors cannot tell apart hits the markers at one
+        // position, never a lineage's whole set, so it is worth a warning and
+        // not a verdict.
+        let counts = evidence(&[
+            ("L4", present(56, 0)),
+            (
+                "L2;L2.2",
+                LabelEvidence { absent: 38, undetermined: 2, both_alleles: 2, ..Default::default() },
+            ),
+        ]);
+        let report = assess(&counts, "L4", &Thresholds::default());
+        assert_eq!(report.verdict(), Verdict::Possible);
+        assert_eq!(report.evidence(), "both_alleles=L2;L2.2(2/40)");
     }
 
     #[test]

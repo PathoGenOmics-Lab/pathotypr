@@ -1,0 +1,2877 @@
+{
+ "version": "1.0.3",
+ "tables": {
+  "lineage": {
+   "head": [
+    "genome",
+    "k-mer",
+    "k-merPOS",
+    "SNPgenome",
+    "SNPreference",
+    "REF",
+    "ALT",
+    "lineage",
+    "Gene",
+    "Gene_Start",
+    "Gene_End",
+    "AA_Pos",
+    "AA_Change",
+    "alleles_found",
+    "evidence"
+   ],
+   "rows": [
+    [
+     "sample_A",
+     "ACGGGATCTCGGTGATTGCAATTTTTGCACC",
+     "1088",
+     "1103",
+     "1103",
+     "G",
+     "T",
+     "L2",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "ALT",
+     "kmer"
+    ],
+    [
+     "sample_A",
+     "AGCTAGTACCTTACGTTAACGTGCAGGTTCA",
+     "1489",
+     "1504",
+     "1504",
+     "C",
+     "T",
+     "L2;L2.2",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "ALT",
+     "kmer"
+    ],
+    [
+     "sample_B",
+     "",
+     "",
+     "",
+     "2105",
+     "G",
+     "C",
+     "L4;L4.9",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "ALT",
+     "left_anchor"
+    ],
+    [
+     "sample_B",
+     "GCTAGTTTCAAGATCGCTTATTACATCGCCA",
+     "2193",
+     "2207",
+     "2207",
+     "CA",
+     "C",
+     "L4;L4.9",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "ALT",
+     "kmer"
+    ],
+    [
+     "sample_B",
+     "TAAACTCGTGAGGCGGTGAGGTATGGCGATG",
+     "2590",
+     "2605",
+     "2606",
+     "A",
+     "G",
+     "L4",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "ALT",
+     "kmer"
+    ],
+    [
+     "sample_C",
+     "TAAACTCGTGAGGCGGTGAGGTATGGCGATG",
+     "2390",
+     "2405",
+     "2606",
+     "A",
+     "G",
+     "L4",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "ALT",
+     "kmer"
+    ]
+   ]
+  },
+  "lineage_summary": {
+   "head": [
+    "genome",
+    "lineage:count",
+    "major_lineage",
+    "undetermined",
+    "undetermined:count",
+    "mixture",
+    "mixture_evidence"
+   ],
+   "rows": [
+    [
+     "sample_A",
+     "L2:2 L2;L2.2:1",
+     "L2",
+     "0",
+     "",
+     "clonal",
+     ""
+    ],
+    [
+     "sample_B",
+     "L4:3 L4;L4.9:2",
+     "L4",
+     "0",
+     "",
+     "clonal",
+     ""
+    ],
+    [
+     "sample_C",
+     "L4:1",
+     "L4",
+     "2",
+     "L4:2",
+     "clonal",
+     ""
+    ]
+   ]
+  },
+  "lineage_undetermined": {
+   "head": [
+    "genome",
+    "SNPreference",
+    "REF",
+    "ALT",
+    "lineage",
+    "Gene",
+    "mutation",
+    "reason"
+   ],
+   "rows": [
+    [
+     "sample_C",
+     "2105",
+     "G",
+     "C",
+     "L4;L4.9",
+     "",
+     "",
+     "not_found"
+    ],
+    [
+     "sample_C",
+     "2207",
+     "CA",
+     "C",
+     "L4;L4.9",
+     "",
+     "",
+     "not_found"
+    ]
+   ]
+  },
+  "nested_summary": {
+   "head": [
+    "genome",
+    "lineage:count",
+    "major_lineage",
+    "undetermined",
+    "undetermined:count",
+    "mixture",
+    "mixture_evidence"
+   ],
+   "rows": [
+    [
+     "sample_A",
+     "L2:2 L2;L2.2:1",
+     "L2;L2.2",
+     "0",
+     "",
+     "clonal",
+     ""
+    ],
+    [
+     "sample_B",
+     "L4:3 L4;L4.9:2",
+     "L4;L4.9",
+     "0",
+     "",
+     "clonal",
+     ""
+    ],
+    [
+     "sample_C",
+     "L4:1",
+     "L4",
+     "2",
+     "L4:2",
+     "clonal",
+     ""
+    ]
+   ]
+  },
+  "resistance": {
+   "head": [
+    "genome",
+    "k-mer",
+    "k-merPOS",
+    "SNPgenome",
+    "SNPreference",
+    "REF",
+    "ALT",
+    "lineage",
+    "Gene",
+    "Gene_Start",
+    "Gene_End",
+    "AA_Pos",
+    "AA_Change",
+    "alleles_found",
+    "evidence"
+   ],
+   "rows": [
+    [
+     "sample_A",
+     "CATATCATATCATCTTGAATGTATACACTTG",
+     "3134",
+     "3149",
+     "3149",
+     "C",
+     "T",
+     "RIF;RIF-R;geneR_S50L;1) Assoc w R;geneR;S50L",
+     "geneR",
+     "3001",
+     "3600",
+     "50",
+     "Ser50Leu(TCG>TTG)",
+     "ALT",
+     "kmer"
+    ],
+    [
+     "sample_B",
+     "CCCCGCCTTGTTGCGTGAGCCGGTATGTCTG",
+     "3193",
+     "3208",
+     "3209",
+     "C",
+     "T",
+     "RIF;RIF-R;geneR_A70V;3) Uncertain significance;geneR;A70V",
+     "geneR",
+     "3001",
+     "3600",
+     "70",
+     "Ala70Val(GCG>GTG)",
+     "ALT",
+     "kmer"
+    ],
+    [
+     "sample_B",
+     "TCCGCTCCTGGCTCGGTCAGGATGGCACAAT",
+     "3839",
+     "3854",
+     "3855",
+     "C",
+     "G",
+     "INH;INH-R;geneI_S15T;1) Assoc w R;geneI;S15T",
+     "geneI",
+     "3701",
+     "3898",
+     "15",
+     "Ser15Thr(AGC>ACC)",
+     "ALT",
+     "kmer"
+    ],
+    [
+     "sample_C",
+     "GGTTGACGGGATCCATACCTTCCTCCGTGGA",
+     "2770",
+     "2785",
+     "2986",
+     "C",
+     "T",
+     "RIF;RIF-R;geneR_c.-15C>T;5) Not assoc w R;geneR;c.-15C>T",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "ALT",
+     "kmer"
+    ]
+   ]
+  },
+  "resistance_summary": {
+   "head": [
+    "genome",
+    "lineage:count",
+    "major_lineage",
+    "undetermined",
+    "undetermined:count",
+    "mixture",
+    "mixture_evidence"
+   ],
+   "rows": [
+    [
+     "sample_A",
+     "RIF:1",
+     "Resistant: RIF",
+     "0",
+     "",
+     "",
+     ""
+    ],
+    [
+     "sample_B",
+     "INH:1 RIF:1",
+     "Resistant: INH",
+     "0",
+     "",
+     "",
+     ""
+    ],
+    [
+     "sample_C",
+     "RIF:1",
+     "No resistance markers found",
+     "0",
+     "",
+     "",
+     ""
+    ]
+   ]
+  },
+  "reads_sample_A_mutations": {
+   "head": [
+    "pos",
+    "ref_allele",
+    "alt_allele",
+    "ref_count",
+    "alt_count",
+    "alt_fraction",
+    "lineage_path",
+    "evidence",
+    "extra_annotations..."
+   ],
+   "rows": [
+    [
+     "1103",
+     "G",
+     "T",
+     "0",
+     "25",
+     "100.00",
+     "L2",
+     "kmer"
+    ],
+    [
+     "1504",
+     "C",
+     "T",
+     "0",
+     "14",
+     "100.00",
+     "L2;L2.2",
+     "kmer"
+    ]
+   ]
+  },
+  "reads_sample_B_mutations": {
+   "head": [
+    "pos",
+    "ref_allele",
+    "alt_allele",
+    "ref_count",
+    "alt_count",
+    "alt_fraction",
+    "lineage_path",
+    "evidence",
+    "extra_annotations..."
+   ],
+   "rows": [
+    [
+     "2105",
+     "G",
+     "C",
+     "0",
+     "22",
+     "100.00",
+     "L4;L4.9",
+     "left_anchor"
+    ],
+    [
+     "2606",
+     "A",
+     "G",
+     "0",
+     "16",
+     "100.00",
+     "L4",
+     "kmer"
+    ]
+   ]
+  },
+  "reads_sample_C_mutations": {
+   "head": [
+    "pos",
+    "ref_allele",
+    "alt_allele",
+    "ref_count",
+    "alt_count",
+    "alt_fraction",
+    "lineage_path",
+    "evidence",
+    "extra_annotations..."
+   ],
+   "rows": [
+    [
+     "2606",
+     "A",
+     "G",
+     "0",
+     "24",
+     "100.00",
+     "L4",
+     "kmer"
+    ]
+   ]
+  },
+  "reads_sample_C_undetermined": {
+   "head": [
+    "pos",
+    "ref_allele",
+    "alt_allele",
+    "ref_count",
+    "alt_count",
+    "lineage_path",
+    "reason"
+   ],
+   "rows": [
+    [
+     "2105",
+     "G",
+     "C",
+     "0",
+     "0",
+     "L4;L4.9",
+     "not_found"
+    ]
+   ]
+  },
+  "reads_summary": {
+   "head": [
+    "genome",
+    "lineage:count",
+    "major_lineage",
+    "undetermined",
+    "undetermined:count",
+    "mixture",
+    "mixture_evidence"
+   ],
+   "rows": [
+    [
+     "sample_A",
+     "L2:2 L2;L2.2:1",
+     "L2",
+     "0",
+     "",
+     "clonal",
+     ""
+    ],
+    [
+     "sample_B",
+     "L4:2 L4;L4.9:1",
+     "L4",
+     "0",
+     "",
+     "clonal",
+     ""
+    ],
+    [
+     "sample_C",
+     "L4:1",
+     "L4",
+     "1",
+     "L4:1",
+     "clonal",
+     ""
+    ]
+   ]
+  },
+  "match": {
+   "head": [
+    "Query_Files",
+    "Best_Match_Reference",
+    "Shared_Kmer_Fraction",
+    "Query_Kmers"
+   ],
+   "rows": [
+    [
+     "reads/sample_B.fastq",
+     "ref_L4 invented L4 representative",
+     "0.9677",
+     "83930"
+    ]
+   ]
+  },
+  "predictions": {
+   "head": [
+    "Header",
+    "Predicted_Lineage",
+    "Confidence",
+    "Confidence_Margin",
+    "Other_Votes",
+    "Kmers_Used"
+   ],
+   "rows": [
+    [
+     "sample_A",
+     "L2",
+     "1.0000",
+     "1.0000",
+     "",
+     "3980"
+    ],
+    [
+     "sample_B",
+     "L4",
+     "1.0000",
+     "1.0000",
+     "",
+     "3979"
+    ],
+    [
+     "sample_C",
+     "L4",
+     "0.9700",
+     "0.9500",
+     "L2:0.02,L1:0.01",
+     "3779"
+    ],
+    [
+     "masked_1 all bases masked",
+     "Undetermined",
+     "",
+     "",
+     "",
+     "0"
+    ]
+   ]
+  },
+  "lineage_markers": {
+   "head": [
+    "position",
+    "ref_base",
+    "alt_base",
+    "lineage1",
+    "lineage2"
+   ],
+   "rows": [
+    [
+     "301",
+     "T",
+     "G",
+     "L1"
+    ],
+    [
+     "702",
+     "T",
+     "G",
+     "L1",
+     "L1.1"
+    ],
+    [
+     "1103",
+     "G",
+     "T",
+     "L2"
+    ],
+    [
+     "1504",
+     "C",
+     "T",
+     "L2",
+     "L2.2"
+    ],
+    [
+     "2105",
+     "G",
+     "C",
+     "L4",
+     "L4.9"
+    ],
+    [
+     "2207",
+     "CA",
+     "C",
+     "L4",
+     "L4.9"
+    ],
+    [
+     "2606",
+     "A",
+     "G",
+     "L4"
+    ]
+   ]
+  },
+  "resistance_markers": {
+   "head": [
+    "#pos",
+    "ref",
+    "alt",
+    "drug",
+    "resistance",
+    "marker_name",
+    "grade",
+    "gene",
+    "mutation"
+   ],
+   "rows": [
+    [
+     "2986",
+     "C",
+     "T",
+     "RIF",
+     "RIF-R",
+     "geneR_c.-15C>T",
+     "5) Not assoc w R",
+     "geneR",
+     "c.-15C>T"
+    ],
+    [
+     "3149",
+     "C",
+     "T",
+     "RIF",
+     "RIF-R",
+     "geneR_S50L",
+     "1) Assoc w R",
+     "geneR",
+     "S50L"
+    ],
+    [
+     "3209",
+     "C",
+     "T",
+     "RIF",
+     "RIF-R",
+     "geneR_A70V",
+     "3) Uncertain significance",
+     "geneR",
+     "A70V"
+    ],
+    [
+     "3855",
+     "C",
+     "G",
+     "INH",
+     "INH-R",
+     "geneI_S15T",
+     "1) Assoc w R",
+     "geneI",
+     "S15T"
+    ]
+   ]
+  },
+  "model.pathotypr.importance": {
+   "head": [
+    "rank",
+    "bucket",
+    "split_count",
+    "importance_pct",
+    "kmers"
+   ],
+   "rows": [
+    [
+     "1",
+     "585506",
+     "4",
+     "2.0000",
+     "CATGGATCCCTGATGTTAGAG"
+    ],
+    [
+     "2",
+     "978401",
+     "3",
+     "1.5000",
+     "CCAGGGCTGTCTGTGTCTGAC"
+    ],
+    [
+     "3",
+     "730549",
+     "2",
+     "1.0000",
+     "GCAACCGATCTGTAGCCGTCC"
+    ]
+   ],
+   "total": 189
+  },
+  "model.pathotypr.importance.coords": {
+   "head": [
+    "rank",
+    "bucket",
+    "split_count",
+    "importance_pct",
+    "kmer",
+    "sequence",
+    "lineage",
+    "position"
+   ],
+   "rows": [
+    [
+     "1",
+     "585506",
+     "4",
+     "2.0000",
+     "CTCTAACATCAGGGATCCATG",
+     "L1 toy_L1_01",
+     "L1",
+     "87"
+    ],
+    [
+     "1",
+     "585506",
+     "4",
+     "2.0000",
+     "CTCTAACATCAGGGATCCATG",
+     "L1 toy_L1_02",
+     "L1",
+     "87"
+    ],
+    [
+     "1",
+     "585506",
+     "4",
+     "2.0000",
+     "CTCTAACATCAGGGATCCATG",
+     "L1 toy_L1_03",
+     "L1",
+     "87"
+    ]
+   ],
+   "total": 2877
+  },
+  "extra": {
+   "head": [
+    "genome",
+    "k-mer",
+    "k-merPOS",
+    "SNPgenome",
+    "SNPreference",
+    "REF",
+    "ALT",
+    "lineage",
+    "Gene",
+    "Gene_Start",
+    "Gene_End",
+    "AA_Pos",
+    "AA_Change",
+    "alleles_found",
+    "evidence"
+   ],
+   "rows": [
+    [
+     "sample_D",
+     "TAAACTCGTGAGGCGGTGAGGTATGGCGATG",
+     "2591",
+     "2606",
+     "2606",
+     "A",
+     "G",
+     "L4",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "ALT",
+     "kmer"
+    ]
+   ]
+  },
+  "extra_undetermined": {
+   "head": [
+    "genome",
+    "SNPreference",
+    "REF",
+    "ALT",
+    "lineage",
+    "Gene",
+    "mutation",
+    "reason"
+   ],
+   "rows": [
+    [
+     "sample_D",
+     "2105",
+     "G",
+     "C",
+     "L4;L4.9",
+     "",
+     "",
+     "ambiguous_both_alleles"
+    ]
+   ]
+  },
+  "few_sample_A_few_undetermined": {
+   "head": [
+    "pos",
+    "ref_allele",
+    "alt_allele",
+    "ref_count",
+    "alt_count",
+    "lineage_path",
+    "reason"
+   ],
+   "rows": [
+    [
+     "301",
+     "T",
+     "G",
+     "7",
+     "0",
+     "L1",
+     "low_depth"
+    ],
+    [
+     "702",
+     "T",
+     "G",
+     "5",
+     "0",
+     "L1;L1.1",
+     "low_depth"
+    ],
+    [
+     "1103",
+     "G",
+     "T",
+     "0",
+     "4",
+     "L2",
+     "low_depth"
+    ],
+    [
+     "1504",
+     "C",
+     "T",
+     "0",
+     "8",
+     "L2;L2.2",
+     "low_depth"
+    ],
+    [
+     "2105",
+     "G",
+     "C",
+     "4",
+     "0",
+     "L4;L4.9",
+     "low_depth"
+    ],
+    [
+     "2606",
+     "A",
+     "G",
+     "2",
+     "0",
+     "L4",
+     "low_depth"
+    ]
+   ]
+  },
+  "few_sample_A_few_mutations": {
+   "head": [
+    "pos",
+    "ref_allele",
+    "alt_allele",
+    "ref_count",
+    "alt_count",
+    "alt_fraction",
+    "lineage_path",
+    "evidence",
+    "extra_annotations..."
+   ],
+   "rows": []
+  },
+  "genes_given": {
+   "head": [
+    "gene",
+    "start",
+    "end",
+    "strand",
+    "drug",
+    "grade"
+   ],
+   "rows": [
+    [
+     "geneK",
+     "801",
+     "1400",
+     "+",
+     "INH",
+     "1"
+    ],
+    [
+     "geneP",
+     "2401",
+     "2850",
+     "-",
+     "PZA",
+     "1"
+    ]
+   ]
+  },
+  "genes": {
+   "head": [
+    "genome",
+    "gene",
+    "drug",
+    "grade",
+    "anchors_read",
+    "anchors_total",
+    "net_change",
+    "distance_says",
+    "protein_says",
+    "verdict",
+    "resistant_by_rule",
+    "read_from",
+    "notes"
+   ],
+   "rows": [
+    [
+     "genome_1",
+     "geneK",
+     "INH",
+     "1",
+     "21",
+     "21",
+     "-1",
+     "frameshift",
+     "frameshift",
+     "frameshift",
+     "yes",
+     "assembly",
+     "length -1, not a multiple of three"
+    ],
+    [
+     "genome_1",
+     "geneP",
+     "PZA",
+     "1",
+     "16",
+     "16",
+     "0",
+     "no_length_change",
+     "no_length_change",
+     "no_length_change",
+     "no",
+     "assembly",
+     "."
+    ],
+    [
+     "genome_2",
+     "geneK",
+     "INH",
+     "1",
+     "20",
+     "21",
+     "-3",
+     "in_frame_indel",
+     "in_frame_indel",
+     "in_frame_indel",
+     "no",
+     "assembly",
+     "length -3"
+    ],
+    [
+     "genome_2",
+     "geneP",
+     "PZA",
+     "1",
+     "16",
+     "16",
+     "0",
+     "no_length_change",
+     "premature_stop",
+     "premature_stop",
+     "yes",
+     "assembly",
+     "stop at codon 61 of 150"
+    ],
+    [
+     "genome_3",
+     "geneK",
+     "INH",
+     "1",
+     "21",
+     "21",
+     "1358",
+     "frameshift",
+     "frameshift",
+     "frameshift",
+     "yes",
+     "assembly",
+     "length +1358, not a multiple of three"
+    ],
+    [
+     "genome_3",
+     "geneP",
+     "PZA",
+     "1",
+     "0",
+     "16",
+     "0",
+     "undetermined",
+     "gene_deleted",
+     "gene_deleted",
+     "yes",
+     "assembly",
+     "coding sequence gone: 147 bases between the flanking anchors where the reference has 697"
+    ],
+    [
+     "genome_4",
+     "geneK",
+     "INH",
+     "1",
+     "20",
+     "21",
+     "0",
+     "no_length_change",
+     "start_lost",
+     "start_lost",
+     "yes",
+     "assembly",
+     "start codon ACG"
+    ],
+    [
+     "genome_4",
+     "geneP",
+     "PZA",
+     "1",
+     "0",
+     "16",
+     "0",
+     "undetermined",
+     "undetermined",
+     "undetermined",
+     "no",
+     "assembly",
+     "no flank anchor pair read"
+    ],
+    [
+     "genome_5",
+     "geneK",
+     "INH",
+     "1",
+     "21",
+     "21",
+     "0",
+     "no_length_change",
+     "no_length_change",
+     "no_length_change",
+     "no",
+     "assembly",
+     "."
+    ],
+    [
+     "genome_5",
+     "geneP",
+     "PZA",
+     "1",
+     "15",
+     "16",
+     "0",
+     "no_length_change_partial",
+     "undetermined",
+     "undetermined",
+     "no",
+     "assembly",
+     "contig_break; flanks_on_different_contigs"
+    ]
+   ]
+  },
+  "genes_segments": {
+   "head": [
+    "genome",
+    "gene",
+    "from",
+    "to",
+    "delta"
+   ],
+   "rows": [
+    [
+     "genome_1",
+     "geneK",
+     "1161",
+     "1191",
+     "-1"
+    ],
+    [
+     "genome_2",
+     "geneK",
+     "981",
+     "1041",
+     "-3"
+    ],
+    [
+     "genome_3",
+     "geneK",
+     "1071",
+     "1101",
+     "1358"
+    ]
+   ]
+  },
+  "genes_reads": {
+   "head": [
+    "genome",
+    "gene",
+    "drug",
+    "grade",
+    "anchors_read",
+    "anchors_total",
+    "net_change",
+    "distance_says",
+    "protein_says",
+    "verdict",
+    "resistant_by_rule",
+    "read_from",
+    "notes"
+   ],
+   "rows": [
+    [
+     "genome_1",
+     "geneK",
+     "INH",
+     "1",
+     "20",
+     "20",
+     "-1",
+     "frameshift",
+     "undetermined",
+     "frameshift",
+     "yes",
+     "reads",
+     "depth 26 at pairs, 25 in the sample"
+    ],
+    [
+     "genome_1",
+     "geneP",
+     "PZA",
+     "1",
+     "15",
+     "15",
+     "0",
+     "length_only_no_change",
+     "undetermined",
+     "length_only_no_change",
+     "no",
+     "reads",
+     "depth 26 at pairs, 25 in the sample"
+    ],
+    [
+     "genome_2",
+     "geneK",
+     "INH",
+     "1",
+     "20",
+     "20",
+     "-3",
+     "in_frame_indel",
+     "undetermined",
+     "in_frame_indel",
+     "no",
+     "reads",
+     "depth 24 at pairs, 26 in the sample"
+    ],
+    [
+     "genome_2",
+     "geneP",
+     "PZA",
+     "1",
+     "15",
+     "15",
+     "0",
+     "length_only_no_change",
+     "undetermined",
+     "length_only_no_change",
+     "no",
+     "reads",
+     "depth 28 at pairs, 26 in the sample"
+    ],
+    [
+     "genome_3",
+     "geneK",
+     "INH",
+     "1",
+     "19",
+     "20",
+     "0",
+     "undetermined",
+     "undetermined",
+     "undetermined",
+     "no",
+     "reads",
+     "19 of 20 pairs settled; depth 25 at pairs, 23 in the sample"
+    ],
+    [
+     "genome_3",
+     "geneP",
+     "PZA",
+     "1",
+     "0",
+     "15",
+     "0",
+     "undetermined",
+     "undetermined",
+     "undetermined",
+     "no",
+     "reads",
+     "no anchor of this gene is in any read while the sample is covered: missing, or present and unrecognisable; depth 0 at pairs, 23 in the sample"
+    ],
+    [
+     "genome_4",
+     "geneK",
+     "INH",
+     "1",
+     "19",
+     "20",
+     "0",
+     "undetermined",
+     "undetermined",
+     "undetermined",
+     "no",
+     "reads",
+     "19 of 20 pairs settled; depth 28 at pairs, 23 in the sample"
+    ],
+    [
+     "genome_4",
+     "geneP",
+     "PZA",
+     "1",
+     "0",
+     "15",
+     "0",
+     "undetermined",
+     "undetermined",
+     "undetermined",
+     "no",
+     "reads",
+     "no anchor of this gene is in any read while the sample is covered: missing, or present and unrecognisable; depth 0 at pairs, 23 in the sample"
+    ],
+    [
+     "genome_5",
+     "geneK",
+     "INH",
+     "1",
+     "20",
+     "20",
+     "0",
+     "length_only_no_change",
+     "undetermined",
+     "length_only_no_change",
+     "no",
+     "reads",
+     "depth 27 at pairs, 26 in the sample"
+    ],
+    [
+     "genome_5",
+     "geneP",
+     "PZA",
+     "1",
+     "15",
+     "15",
+     "0",
+     "length_only_no_change",
+     "undetermined",
+     "length_only_no_change",
+     "no",
+     "reads",
+     "depth 25 at pairs, 26 in the sample"
+    ]
+   ]
+  }
+ },
+ "match": [
+  [
+   "ref_L1",
+   "0.7198"
+  ],
+  [
+   "ref_L2",
+   "0.7205"
+  ],
+  [
+   "ref_L4",
+   "0.9677"
+  ]
+ ],
+ "cases": {
+  "word": {
+   "kind": "assembly",
+   "sample": "A",
+   "pos": 1103,
+   "ref": "G",
+   "alt": "T",
+   "path": "L2",
+   "words": {
+    "ref": "ACGGGATCTCGGTGAGTGCAATTTTTGCACC",
+    "alt": "ACGGGATCTCGGTGATTGCAATTTTTGCACC",
+    "left": "GTCACGAGTTAAGACACGGGATCTCGGTGA",
+    "right": "TGCAATTTTTGCACCATCCCAATCCCGAAG"
+   },
+   "found": {
+    "ref": 0,
+    "alt": 1,
+    "left": 1,
+    "right": 1,
+    "left_read": 1,
+    "right_read": 1
+   },
+   "answer": [
+    "present",
+    "kmer"
+   ],
+   "window": "ACGGGATCTCGGTGAGTGCAATTTTTGCACC",
+   "bases": "ACGGGATCTCGGTGATTGCAATTTTTGCACC"
+  },
+  "absent": {
+   "kind": "assembly",
+   "sample": "A",
+   "pos": 2606,
+   "ref": "A",
+   "alt": "G",
+   "path": "L4",
+   "words": {
+    "ref": "TAAACTCGTGAGGCGATGAGGTATGGCGATG",
+    "alt": "TAAACTCGTGAGGCGGTGAGGTATGGCGATG",
+    "left": "AGAGGACCTTACATGTAAACTCGTGAGGCG",
+    "right": "TGAGGTATGGCGATGACTAACTGCCGCTGC"
+   },
+   "found": {
+    "ref": 1,
+    "alt": 0,
+    "left": 1,
+    "right": 1,
+    "left_read": 0,
+    "right_read": 0
+   },
+   "answer": [
+    "absent",
+    ""
+   ],
+   "window": "TAAACTCGTGAGGCGATGAGGTATGGCGATG",
+   "bases": "TAAACTCGTGAGGCGATGAGGTATGGCGATG"
+  },
+  "neighbour": {
+   "kind": "assembly",
+   "sample": "B",
+   "pos": 2105,
+   "ref": "G",
+   "alt": "C",
+   "path": "L4;L4.9",
+   "words": {
+    "ref": "CAAAGAAAGCATAGCGCACCTAGCGTAGCGA",
+    "alt": "CAAAGAAAGCATAGCCCACCTAGCGTAGCGA",
+    "left": "CGGTGGCGCGGGTGACAAAGAAAGCATAGC",
+    "right": "CACCTAGCGTAGCGAGACGCGAAAGGGTCA"
+   },
+   "found": {
+    "ref": 0,
+    "alt": 0,
+    "left": 1,
+    "right": 0,
+    "left_read": 1,
+    "right_read": 0
+   },
+   "answer": [
+    "present",
+    "left_anchor"
+   ],
+   "window": "CAAAGAAAGCATAGCGCACCTAGCGTAGCGA",
+   "bases": "CAAAGAAAGCATAGCCCACCTCGCGTAGCGA"
+  },
+  "lost": {
+   "kind": "assembly",
+   "sample": "C",
+   "pos": 2105,
+   "ref": "G",
+   "alt": "C",
+   "path": "L4;L4.9",
+   "words": {
+    "ref": "CAAAGAAAGCATAGCGCACCTAGCGTAGCGA",
+    "alt": "CAAAGAAAGCATAGCCCACCTAGCGTAGCGA",
+    "left": "CGGTGGCGCGGGTGACAAAGAAAGCATAGC",
+    "right": "CACCTAGCGTAGCGAGACGCGAAAGGGTCA"
+   },
+   "found": {
+    "ref": 0,
+    "alt": 0,
+    "left": 0,
+    "right": 0,
+    "left_read": 0,
+    "right_read": 0
+   },
+   "answer": [
+    "undetermined",
+    "not_found"
+   ],
+   "window": "CAAAGAAAGCATAGCGCACCTAGCGTAGCGA",
+   "bases": "..............................."
+  },
+  "deletion": {
+   "kind": "assembly",
+   "sample": "B",
+   "pos": 2207,
+   "ref": "CA",
+   "alt": "C",
+   "path": "L4;L4.9",
+   "words": {
+    "ref": "GCTAGTTTCAAGATCAGCTTATTACATCGCC",
+    "alt": "GCTAGTTTCAAGATCGCTTATTACATCGCCA",
+    "left": "GTGTTAATGAGAAGGCGCTAGTTTCAAGAT",
+    "right": "GCTTATTACATCGCCAGAGAGGTCTGACAA"
+   },
+   "found": {
+    "ref": 0,
+    "alt": 1,
+    "left": 1,
+    "right": 1,
+    "left_read": 1,
+    "right_read": 1
+   },
+   "answer": [
+    "present",
+    "kmer"
+   ],
+   "window": "CGCTAGTTTCAAGATCAGCTTATTACATCGC",
+   "bases": "CGCTAGTTTCAAGATC-GCTTATTACATCGC"
+  },
+  "copies": {
+   "kind": "assembly",
+   "sample": "D",
+   "pos": 2105,
+   "ref": "G",
+   "alt": "C",
+   "path": "L4;L4.9",
+   "words": {
+    "ref": "CAAAGAAAGCATAGCGCACCTAGCGTAGCGA",
+    "alt": "CAAAGAAAGCATAGCCCACCTAGCGTAGCGA",
+    "left": "CGGTGGCGCGGGTGACAAAGAAAGCATAGC",
+    "right": "CACCTAGCGTAGCGAGACGCGAAAGGGTCA"
+   },
+   "found": {
+    "ref": 1,
+    "alt": 1,
+    "left": 2,
+    "right": 2,
+    "left_read": 1,
+    "right_read": 1
+   },
+   "answer": [
+    "undetermined",
+    "ambiguous_both_alleles"
+   ],
+   "window": "CAAAGAAAGCATAGCGCACCTAGCGTAGCGA",
+   "bases": "CAAAGAAAGCATAGCCCACCTAGCGTAGCGA"
+  },
+  "r_word": {
+   "kind": "reads",
+   "sample": "A",
+   "pos": 1103,
+   "ref": "G",
+   "alt": "T",
+   "path": "L2",
+   "words": {
+    "ref": "ACGGGATCTCGGTGAGTGCAATTTTTGCACC",
+    "alt": "ACGGGATCTCGGTGATTGCAATTTTTGCACC",
+    "left": "GTCACGAGTTAAGACACGGGATCTCGGTGA",
+    "right": "TGCAATTTTTGCACCATCCCAATCCCGAAG"
+   },
+   "found": {
+    "ref": 0,
+    "alt": 25,
+    "left": 23,
+    "right": 26,
+    "left_read": 23,
+    "right_read": 26
+   },
+   "answer": [
+    "present",
+    "kmer"
+   ],
+   "row": [
+    "1103",
+    "G",
+    "T",
+    "0",
+    "25",
+    "100.00",
+    "L2",
+    "kmer"
+   ],
+   "window": "ACGGGATCTCGGTGAGTGCAATTTTTGCACC",
+   "bases": "ACGGGATCTCGGTGATTGCAATTTTTGCACC"
+  },
+  "r_absent": {
+   "kind": "reads",
+   "sample": "A",
+   "pos": 2606,
+   "ref": "A",
+   "alt": "G",
+   "path": "L4",
+   "words": {
+    "ref": "TAAACTCGTGAGGCGATGAGGTATGGCGATG",
+    "alt": "TAAACTCGTGAGGCGGTGAGGTATGGCGATG",
+    "left": "AGAGGACCTTACATGTAAACTCGTGAGGCG",
+    "right": "TGAGGTATGGCGATGACTAACTGCCGCTGC"
+   },
+   "found": {
+    "ref": 16,
+    "alt": 0,
+    "left": 16,
+    "right": 18,
+    "left_read": 0,
+    "right_read": 0
+   },
+   "answer": [
+    "absent",
+    ""
+   ],
+   "window": "TAAACTCGTGAGGCGATGAGGTATGGCGATG",
+   "bases": "TAAACTCGTGAGGCGATGAGGTATGGCGATG"
+  },
+  "r_neighbour": {
+   "kind": "reads",
+   "sample": "B",
+   "pos": 2105,
+   "ref": "G",
+   "alt": "C",
+   "path": "L4;L4.9",
+   "words": {
+    "ref": "CAAAGAAAGCATAGCGCACCTAGCGTAGCGA",
+    "alt": "CAAAGAAAGCATAGCCCACCTAGCGTAGCGA",
+    "left": "CGGTGGCGCGGGTGACAAAGAAAGCATAGC",
+    "right": "CACCTAGCGTAGCGAGACGCGAAAGGGTCA"
+   },
+   "found": {
+    "ref": 0,
+    "alt": 0,
+    "left": 24,
+    "right": 0,
+    "left_read": 22,
+    "right_read": 0
+   },
+   "answer": [
+    "present",
+    "left_anchor"
+   ],
+   "row": [
+    "2105",
+    "G",
+    "C",
+    "0",
+    "22",
+    "100.00",
+    "L4;L4.9",
+    "left_anchor"
+   ],
+   "window": "CAAAGAAAGCATAGCGCACCTAGCGTAGCGA",
+   "bases": "CAAAGAAAGCATAGCCCACCTCGCGTAGCGA"
+  },
+  "r_lost": {
+   "kind": "reads",
+   "sample": "C",
+   "pos": 2105,
+   "ref": "G",
+   "alt": "C",
+   "path": "L4;L4.9",
+   "words": {
+    "ref": "CAAAGAAAGCATAGCGCACCTAGCGTAGCGA",
+    "alt": "CAAAGAAAGCATAGCCCACCTAGCGTAGCGA",
+    "left": "CGGTGGCGCGGGTGACAAAGAAAGCATAGC",
+    "right": "CACCTAGCGTAGCGAGACGCGAAAGGGTCA"
+   },
+   "found": {
+    "ref": 0,
+    "alt": 0,
+    "left": 0,
+    "right": 0,
+    "left_read": 0,
+    "right_read": 0
+   },
+   "answer": [
+    "undetermined",
+    "not_found"
+   ],
+   "row": [
+    "2105",
+    "G",
+    "C",
+    "0",
+    "0",
+    "L4;L4.9",
+    "not_found"
+   ],
+   "window": "CAAAGAAAGCATAGCGCACCTAGCGTAGCGA",
+   "bases": "..............................."
+  },
+  "r_few": {
+   "kind": "reads",
+   "sample": "few",
+   "pos": 1103,
+   "ref": "G",
+   "alt": "T",
+   "path": "L2",
+   "words": {
+    "ref": "ACGGGATCTCGGTGAGTGCAATTTTTGCACC",
+    "alt": "ACGGGATCTCGGTGATTGCAATTTTTGCACC",
+    "left": "GTCACGAGTTAAGACACGGGATCTCGGTGA",
+    "right": "TGCAATTTTTGCACCATCCCAATCCCGAAG"
+   },
+   "found": {
+    "ref": 0,
+    "alt": 5,
+    "left": 3,
+    "right": 4,
+    "left_read": 3,
+    "right_read": 4
+   },
+   "answer": [
+    "undetermined",
+    "low_depth"
+   ],
+   "row": [
+    "1103",
+    "G",
+    "T",
+    "0",
+    "4",
+    "L2",
+    "low_depth"
+   ],
+   "window": "ACGGGATCTCGGTGAGTGCAATTTTTGCACC",
+   "bases": "ACGGGATCTCGGTGATTGCAATTTTTGCACC"
+  }
+ },
+ "mixture": {
+  "depth": 100,
+  "bases": 30000,
+  "markers": 48,
+  "panel": [
+   [
+    2580,
+    "L1"
+   ],
+   [
+    10140,
+    "L1"
+   ],
+   [
+    10980,
+    "L1"
+   ],
+   [
+    12300,
+    "L1"
+   ],
+   [
+    16980,
+    "L1"
+   ],
+   [
+    25380,
+    "L1"
+   ],
+   [
+    26940,
+    "L1"
+   ],
+   [
+    27300,
+    "L1"
+   ],
+   [
+    3300,
+    "L2"
+   ],
+   [
+    11820,
+    "L2"
+   ],
+   [
+    12660,
+    "L2"
+   ],
+   [
+    13140,
+    "L2"
+   ],
+   [
+    16140,
+    "L2"
+   ],
+   [
+    19980,
+    "L2"
+   ],
+   [
+    20340,
+    "L2"
+   ],
+   [
+    28500,
+    "L2"
+   ],
+   [
+    1620,
+    "L2;L2.2"
+   ],
+   [
+    6060,
+    "L2;L2.2"
+   ],
+   [
+    7860,
+    "L2;L2.2"
+   ],
+   [
+    8700,
+    "L2;L2.2"
+   ],
+   [
+    20460,
+    "L2;L2.2"
+   ],
+   [
+    22380,
+    "L2;L2.2"
+   ],
+   [
+    22980,
+    "L2;L2.2"
+   ],
+   [
+    29100,
+    "L2;L2.2"
+   ],
+   [
+    1500,
+    "L3"
+   ],
+   [
+    5820,
+    "L3"
+   ],
+   [
+    7380,
+    "L3"
+   ],
+   [
+    11940,
+    "L3"
+   ],
+   [
+    15300,
+    "L3"
+   ],
+   [
+    17580,
+    "L3"
+   ],
+   [
+    23220,
+    "L3"
+   ],
+   [
+    23940,
+    "L3"
+   ],
+   [
+    3780,
+    "L4"
+   ],
+   [
+    6900,
+    "L4"
+   ],
+   [
+    12060,
+    "L4"
+   ],
+   [
+    12180,
+    "L4"
+   ],
+   [
+    14820,
+    "L4"
+   ],
+   [
+    18660,
+    "L4"
+   ],
+   [
+    20940,
+    "L4"
+   ],
+   [
+    25500,
+    "L4"
+   ],
+   [
+    1260,
+    "L4;L4.9"
+   ],
+   [
+    4380,
+    "L4;L4.9"
+   ],
+   [
+    14460,
+    "L4;L4.9"
+   ],
+   [
+    14700,
+    "L4;L4.9"
+   ],
+   [
+    15420,
+    "L4;L4.9"
+   ],
+   [
+    17340,
+    "L4;L4.9"
+   ],
+   [
+    20100,
+    "L4;L4.9"
+   ],
+   [
+    28380,
+    "L4;L4.9"
+   ]
+  ],
+  "runs": [
+   {
+    "share": 0,
+    "name": "second_00",
+    "counts": [
+     [
+      72,
+      0
+     ],
+     [
+      68,
+      0
+     ],
+     [
+      69,
+      0
+     ],
+     [
+      68,
+      0
+     ],
+     [
+      61,
+      0
+     ],
+     [
+      59,
+      0
+     ],
+     [
+      76,
+      0
+     ],
+     [
+      65,
+      0
+     ],
+     [
+      76,
+      0
+     ],
+     [
+      72,
+      0
+     ],
+     [
+      64,
+      0
+     ],
+     [
+      78,
+      0
+     ],
+     [
+      76,
+      0
+     ],
+     [
+      80,
+      0
+     ],
+     [
+      72,
+      0
+     ],
+     [
+      65,
+      0
+     ],
+     [
+      74,
+      0
+     ],
+     [
+      80,
+      0
+     ],
+     [
+      64,
+      0
+     ],
+     [
+      75,
+      0
+     ],
+     [
+      64,
+      0
+     ],
+     [
+      64,
+      0
+     ],
+     [
+      71,
+      0
+     ],
+     [
+      68,
+      0
+     ],
+     [
+      58,
+      0
+     ],
+     [
+      75,
+      0
+     ],
+     [
+      72,
+      0
+     ],
+     [
+      86,
+      0
+     ],
+     [
+      80,
+      0
+     ],
+     [
+      70,
+      0
+     ],
+     [
+      62,
+      0
+     ],
+     [
+      52,
+      0
+     ],
+     [
+      0,
+      87
+     ],
+     [
+      0,
+      74
+     ],
+     [
+      0,
+      62
+     ],
+     [
+      0,
+      79
+     ],
+     [
+      0,
+      70
+     ],
+     [
+      0,
+      81
+     ],
+     [
+      0,
+      58
+     ],
+     [
+      0,
+      76
+     ],
+     [
+      0,
+      59
+     ],
+     [
+      0,
+      71
+     ],
+     [
+      0,
+      66
+     ],
+     [
+      0,
+      84
+     ],
+     [
+      0,
+      80
+     ],
+     [
+      0,
+      81
+     ],
+     [
+      0,
+      61
+     ],
+     [
+      0,
+      68
+     ]
+    ],
+    "summary": {
+     "genome": "second_00",
+     "lineage:count": "L4:16 L4;L4.9:8",
+     "major_lineage": "L4",
+     "undetermined": "0",
+     "undetermined:count": "",
+     "mixture": "clonal",
+     "mixture_evidence": ""
+    }
+   },
+   {
+    "share": 3,
+    "name": "second_03",
+    "counts": [
+     [
+      83,
+      0
+     ],
+     [
+      65,
+      0
+     ],
+     [
+      69,
+      0
+     ],
+     [
+      70,
+      0
+     ],
+     [
+      73,
+      0
+     ],
+     [
+      68,
+      0
+     ],
+     [
+      73,
+      0
+     ],
+     [
+      77,
+      0
+     ],
+     [
+      81,
+      0
+     ],
+     [
+      69,
+      0
+     ],
+     [
+      69,
+      3
+     ],
+     [
+      70,
+      1
+     ],
+     [
+      62,
+      4
+     ],
+     [
+      68,
+      4
+     ],
+     [
+      72,
+      1
+     ],
+     [
+      71,
+      2
+     ],
+     [
+      72,
+      3
+     ],
+     [
+      66,
+      1
+     ],
+     [
+      69,
+      1
+     ],
+     [
+      81,
+      3
+     ],
+     [
+      64,
+      2
+     ],
+     [
+      66,
+      1
+     ],
+     [
+      74,
+      2
+     ],
+     [
+      72,
+      0
+     ],
+     [
+      82,
+      0
+     ],
+     [
+      82,
+      0
+     ],
+     [
+      93,
+      0
+     ],
+     [
+      70,
+      0
+     ],
+     [
+      64,
+      0
+     ],
+     [
+      83,
+      0
+     ],
+     [
+      61,
+      0
+     ],
+     [
+      62,
+      0
+     ],
+     [
+      1,
+      52
+     ],
+     [
+      2,
+      61
+     ],
+     [
+      1,
+      77
+     ],
+     [
+      1,
+      67
+     ],
+     [
+      1,
+      58
+     ],
+     [
+      3,
+      68
+     ],
+     [
+      0,
+      68
+     ],
+     [
+      2,
+      66
+     ],
+     [
+      2,
+      74
+     ],
+     [
+      4,
+      65
+     ],
+     [
+      0,
+      64
+     ],
+     [
+      2,
+      79
+     ],
+     [
+      6,
+      68
+     ],
+     [
+      2,
+      72
+     ],
+     [
+      0,
+      63
+     ],
+     [
+      4,
+      57
+     ]
+    ],
+    "summary": {
+     "genome": "second_03",
+     "lineage:count": "L4:13 L4;L4.9:5",
+     "major_lineage": "L4",
+     "undetermined": "0",
+     "undetermined:count": "",
+     "mixture": "possible_mixture",
+     "mixture_evidence": "subthreshold_allele=L2;L2.2(4/8,2.3%)"
+    }
+   },
+   {
+    "share": 10,
+    "name": "second_10",
+    "counts": [
+     [
+      66,
+      0
+     ],
+     [
+      74,
+      0
+     ],
+     [
+      66,
+      0
+     ],
+     [
+      73,
+      0
+     ],
+     [
+      91,
+      0
+     ],
+     [
+      60,
+      0
+     ],
+     [
+      59,
+      0
+     ],
+     [
+      64,
+      0
+     ],
+     [
+      51,
+      10
+     ],
+     [
+      51,
+      4
+     ],
+     [
+      74,
+      5
+     ],
+     [
+      64,
+      6
+     ],
+     [
+      64,
+      13
+     ],
+     [
+      58,
+      7
+     ],
+     [
+      67,
+      5
+     ],
+     [
+      62,
+      5
+     ],
+     [
+      60,
+      10
+     ],
+     [
+      55,
+      7
+     ],
+     [
+      66,
+      2
+     ],
+     [
+      79,
+      5
+     ],
+     [
+      69,
+      9
+     ],
+     [
+      56,
+      6
+     ],
+     [
+      70,
+      9
+     ],
+     [
+      61,
+      8
+     ],
+     [
+      69,
+      0
+     ],
+     [
+      73,
+      0
+     ],
+     [
+      84,
+      0
+     ],
+     [
+      88,
+      0
+     ],
+     [
+      59,
+      0
+     ],
+     [
+      63,
+      0
+     ],
+     [
+      62,
+      0
+     ],
+     [
+      75,
+      0
+     ],
+     [
+      8,
+      55
+     ],
+     [
+      13,
+      61
+     ],
+     [
+      6,
+      62
+     ],
+     [
+      8,
+      64
+     ],
+     [
+      7,
+      51
+     ],
+     [
+      11,
+      59
+     ],
+     [
+      6,
+      60
+     ],
+     [
+      12,
+      71
+     ],
+     [
+      4,
+      63
+     ],
+     [
+      8,
+      59
+     ],
+     [
+      9,
+      61
+     ],
+     [
+      8,
+      54
+     ],
+     [
+      8,
+      58
+     ],
+     [
+      3,
+      72
+     ],
+     [
+      4,
+      60
+     ],
+     [
+      4,
+      65
+     ]
+    ],
+    "summary": {
+     "genome": "second_10",
+     "lineage:count": "L4:1 L4;L4.9:1",
+     "major_lineage": "L4",
+     "undetermined": "0",
+     "undetermined:count": "",
+     "mixture": "mixture",
+     "mixture_evidence": "subthreshold_allele=L2;L2.2(8/8,9.8%)"
+    }
+   },
+   {
+    "share": 50,
+    "name": "second_50",
+    "counts": [
+     [
+      80,
+      0
+     ],
+     [
+      83,
+      0
+     ],
+     [
+      54,
+      0
+     ],
+     [
+      73,
+      0
+     ],
+     [
+      63,
+      0
+     ],
+     [
+      69,
+      0
+     ],
+     [
+      76,
+      0
+     ],
+     [
+      83,
+      0
+     ],
+     [
+      33,
+      33
+     ],
+     [
+      40,
+      36
+     ],
+     [
+      34,
+      41
+     ],
+     [
+      27,
+      36
+     ],
+     [
+      38,
+      28
+     ],
+     [
+      30,
+      26
+     ],
+     [
+      42,
+      41
+     ],
+     [
+      31,
+      31
+     ],
+     [
+      30,
+      26
+     ],
+     [
+      29,
+      36
+     ],
+     [
+      34,
+      37
+     ],
+     [
+      24,
+      34
+     ],
+     [
+      43,
+      36
+     ],
+     [
+      29,
+      36
+     ],
+     [
+      32,
+      36
+     ],
+     [
+      42,
+      27
+     ],
+     [
+      58,
+      0
+     ],
+     [
+      65,
+      0
+     ],
+     [
+      75,
+      0
+     ],
+     [
+      57,
+      0
+     ],
+     [
+      54,
+      0
+     ],
+     [
+      75,
+      0
+     ],
+     [
+      73,
+      0
+     ],
+     [
+      61,
+      0
+     ],
+     [
+      27,
+      41
+     ],
+     [
+      34,
+      30
+     ],
+     [
+      47,
+      35
+     ],
+     [
+      36,
+      38
+     ],
+     [
+      23,
+      36
+     ],
+     [
+      34,
+      28
+     ],
+     [
+      41,
+      35
+     ],
+     [
+      30,
+      36
+     ],
+     [
+      47,
+      39
+     ],
+     [
+      38,
+      40
+     ],
+     [
+      33,
+      23
+     ],
+     [
+      41,
+      41
+     ],
+     [
+      51,
+      39
+     ],
+     [
+      28,
+      35
+     ],
+     [
+      27,
+      30
+     ],
+     [
+      35,
+      36
+     ]
+    ],
+    "summary": {
+     "genome": "second_50",
+     "lineage:count": "",
+     "major_lineage": "Unclassified",
+     "undetermined": "0",
+     "undetermined:count": "",
+     "mixture": "mixture",
+     "mixture_evidence": "subthreshold_allele=L2;L2.2(8/8,50.5%) subthreshold_allele=L4;L4.9(8/8,48.5%)"
+    }
+   }
+  ],
+  "assembly": {
+   "genome": "two_genomes",
+   "lineage:count": "",
+   "major_lineage": "Unclassified",
+   "undetermined": "32",
+   "undetermined:count": "L2:16 L4:16",
+   "mixture": "",
+   "mixture_evidence": ""
+  }
+ },
+ "first_page": [
+  [
+   "sample_01",
+   "L3",
+   "Resistant: INH"
+  ],
+  [
+   "sample_02",
+   "L2;L2.2",
+   "Resistant: INH,RIF"
+  ],
+  [
+   "sample_03",
+   "L4;L4.9",
+   "No resistance markers found"
+  ],
+  [
+   "sample_04",
+   "L1",
+   "Resistant: STR"
+  ],
+  [
+   "sample_05",
+   "L5",
+   "No resistance markers found"
+  ],
+  [
+   "sample_06",
+   "L4;L4.9",
+   "Resistant: FQ,INH,RIF"
+  ],
+  [
+   "sample_07",
+   "L2;L2.2",
+   "Resistant: FQ,INH,RIF,STR"
+  ],
+  [
+   "sample_08",
+   "L3",
+   "No resistance markers found"
+  ],
+  [
+   "sample_09",
+   "L4",
+   "Resistant: EMB,RIF"
+  ],
+  [
+   "sample_10",
+   "L1",
+   "No resistance markers found"
+  ],
+  [
+   "sample_11",
+   "L2;L2.2",
+   "No resistance markers found; uncertain: INH"
+  ],
+  [
+   "sample_12",
+   "L6",
+   "No resistance markers found"
+  ]
+ ],
+ "genes": {
+  "cases": [
+   [
+    "Nothing",
+    "no_length_change",
+    "length_only_no_change"
+   ],
+   [
+    "1 base lost",
+    "frameshift",
+    "frameshift"
+   ],
+   [
+    "3 bases lost",
+    "in_frame_indel",
+    "in_frame_indel"
+   ],
+   [
+    "1,358 bases gained, as with an IS6110",
+    "frameshift",
+    "undetermined"
+   ],
+   [
+    "A stop at codon 61 of 150",
+    "premature_stop",
+    "length_only_no_change"
+   ],
+   [
+    "The start codon changed",
+    "start_lost",
+    "undetermined"
+   ],
+   [
+    "The gene lost, with 50 bases on each side",
+    "gene_deleted",
+    "undetermined"
+   ],
+   [
+    "The gene lost, with 500 bases on each side",
+    "undetermined",
+    "undetermined"
+   ],
+   [
+    "The gene cut between two contigs",
+    "undetermined",
+    "length_only_no_change"
+   ]
+  ],
+  "figure": {
+   "name": "geneK",
+   "genome": "genome_1",
+   "other": [
+    "geneP",
+    "in genome_2"
+   ],
+   "start": 801,
+   "end": 1400,
+   "step": 30,
+   "inner": [
+    801,
+    831,
+    861,
+    891,
+    921,
+    951,
+    981,
+    1011,
+    1041,
+    1071,
+    1101,
+    1131,
+    1161,
+    1191,
+    1221,
+    1251,
+    1281,
+    1311,
+    1341,
+    1371,
+    1380
+   ],
+   "anchors": [
+    1161,
+    1191
+   ],
+   "bases": "CCACAGACTGGTGGAGCACTGATGCGCAATAACGGCACTGTGAGTTTTTTC",
+   "lost": 1186,
+   "codons": 150,
+   "stop": 61,
+   "stopCodon": "TAG"
+  }
+ }
+}

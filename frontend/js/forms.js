@@ -46,6 +46,7 @@ export function setupForms() {
   document.getElementById('form-classify')?.addEventListener('submit', handleClassifySubmit);
   document.getElementById('form-split-fastq')?.addEventListener('submit', handleSplitFastqSubmit);
   document.getElementById('form-match')?.addEventListener('submit', handleMatchSubmit);
+  document.getElementById('form-lof')?.addEventListener('submit', handleLofSubmit);
 }
 
 /**
@@ -85,12 +86,34 @@ function setupInputMethodRadio(prefix) {
 }
 
 /**
+ * Gene loss takes one of four inputs, so its selector shows one group at a time
+ * instead of the two that the other panels have.
+ */
+function setupLofInputMethod() {
+  const groups = {
+    files: 'lof-input-files-group',
+    list: 'lof-input-list-group',
+    reads: 'lof-reads-group',
+    'reads-list': 'lof-reads-list-group'
+  };
+  document.querySelectorAll('input[name="lof-input-method"]').forEach(radio => {
+    radio.addEventListener('change', () => {
+      if (!radio.checked) return;
+      Object.entries(groups).forEach(([value, id]) => {
+        document.getElementById(id)?.classList.toggle('hidden', value !== radio.value);
+      });
+    });
+  });
+}
+
+/**
  * Setup radio button handlers
  */
 export function setupRadioHandlers() {
   setupInputMethodRadio('classify');
   setupInputMethodRadio('splitfq');
   setupInputMethodRadio('match');
+  setupLofInputMethod();
 
   // Match reference method (FASTA vs Index)
   document.querySelectorAll('input[name="match-ref-method"]').forEach(radio => {
@@ -303,6 +326,12 @@ async function loadQuickMarkers(dataConfig, btn, label) {
       if (splitfqRefDropzone && !splitfqRefInput?.value) {
         await setDropzoneFile(splitfqRefDropzone, 'splitfq-reference', referenceResult.path, true);
       }
+      // Gene loss reads positions against the same reference.
+      const lofRefDropzone = document.querySelector('[data-target="lof-reference"]');
+      const lofRefInput = document.getElementById('lof-reference');
+      if (lofRefDropzone && !lofRefInput?.value) {
+        await setDropzoneFile(lofRefDropzone, 'lof-reference', referenceResult.path, true);
+      }
       logMessage(`Reference loaded: ${reference.filename}`, 'success');
     } else {
       logMessage(`Failed to download reference: ${referenceResult.error || 'Unknown error'}`, 'error');
@@ -331,7 +360,7 @@ async function loadDemoData() {
   document.getElementById('classify-min-flank').value = 10;
   document.getElementById('classify-masked-fasta').checked = false;
 
-  document.getElementById('splitfq-kmer').value = 21;
+  document.getElementById('splitfq-kmer').value = 31;
   document.getElementById('splitfq-min-depth').value = 10;
   document.getElementById('splitfq-min-alt').value = 95;
   document.getElementById('splitfq-threads').value = 4;
@@ -471,7 +500,13 @@ export function saveFormState() {
     'splitfq-nested': document.getElementById('splitfq-nested')?.checked,
     'match-kmer': document.getElementById('match-kmer')?.value,
     'match-threads': document.getElementById('match-threads')?.value,
-    'match-min-kmer-count': document.getElementById('match-min-kmer-count')?.value
+    'match-min-kmer-count': document.getElementById('match-min-kmer-count')?.value,
+    'lof-kmer': document.getElementById('lof-kmer')?.value,
+    'lof-step': document.getElementById('lof-step')?.value,
+    'lof-min-read': document.getElementById('lof-min-read')?.value,
+    'lof-min-reads': document.getElementById('lof-min-reads')?.value,
+    'lof-min-share': document.getElementById('lof-min-share')?.value,
+    'lof-threads': document.getElementById('lof-threads')?.value
   };
   localStorage.setItem('pathotypr-form-state', JSON.stringify(state));
 }
@@ -1316,6 +1351,103 @@ async function handleMatchSubmit(e) {
   }
 }
 
+async function handleLofSubmit(e) {
+  e.preventDefault();
+  clearFormFieldErrors(e.target);
+  let startedRun = false;
+  try {
+    const inputMethod = document.querySelector('input[name="lof-input-method"]:checked').value;
+
+    const requiredFields = {
+      'lof-reference': 'Reference FASTA file',
+      'lof-genes': 'Gene table TSV file',
+      'lof-output': 'Output prefix location'
+    };
+    const inputField = {
+      files: ['lof-input', 'Assembly FASTA files'],
+      list: ['lof-input-list', 'Sample list file'],
+      reads: ['lof-reads', 'FASTQ files of one sample'],
+      'reads-list': ['lof-reads-list', 'Read sample list file']
+    }[inputMethod];
+    requiredFields[inputField[0]] = inputField[1];
+
+    if (!validateForm(requiredFields, 'Gene Loss', logMessage, openConsoleDrawer)) return;
+
+    const output = document.getElementById('lof-output').value;
+    const kmerSize = parseNumberField('lof-kmer', {
+      label: 'Anchor length', fallback: 21, min: 11, max: 32, integer: true
+    });
+    const step = parseNumberField('lof-step', {
+      label: 'Step between anchors', fallback: 30, min: 1, integer: true
+    });
+    const minRead = parseNumberField('lof-min-read', {
+      label: 'Minimum share of anchors read', fallback: 0.5, min: 0, max: 1
+    });
+    const minReads = parseNumberField('lof-min-reads', {
+      label: 'Minimum reads per pair', fallback: 5, min: 1, integer: true
+    });
+    const minShare = parseNumberField('lof-min-share', {
+      label: 'Minimum agreement', fallback: 0.6, min: 0.5, max: 1
+    });
+    const threads = parseNumberField('lof-threads', {
+      label: 'Gene loss threads', fallback: null, min: 1, integer: true
+    });
+    if (!kmerSize.ok || !step.ok || !minRead.ok || !minReads.ok || !minShare.ok || !threads.ok) return;
+
+    let inputFiles = null;
+    let inputList = null;
+    let reads = null;
+    let readsList = null;
+    if (inputMethod === 'files') {
+      inputFiles = parseInputFilesField('lof-input', 'Gene loss assembly files');
+      if (inputFiles === null) return;
+    } else if (inputMethod === 'list') {
+      inputList = document.getElementById('lof-input-list').value;
+    } else if (inputMethod === 'reads') {
+      reads = parseInputFilesField('lof-reads', 'Gene loss FASTQ files');
+      if (reads === null) return;
+    } else {
+      readsList = document.getElementById('lof-reads-list').value;
+    }
+
+    warnIfRelativePath(output, 'Gene loss output prefix');
+
+    // The command writes two tables from the prefix; the panel shows the first.
+    const prefix = output.replace(/\.tsv$/i, '');
+    const rowsPath = `${prefix}_lof.tsv`;
+
+    startedRun = true;
+    await executeRun({
+      command: 'lof',
+      panelId: 'lof',
+      startMessage: 'Starting gene loss reading...',
+      invokeCommand: 'run_lof',
+      params: {
+        reference: document.getElementById('lof-reference').value,
+        genes: document.getElementById('lof-genes').value,
+        input_files: inputFiles,
+        input_list: inputList,
+        reads,
+        reads_list: readsList,
+        output_prefix: output,
+        kmer_size: kmerSize.value,
+        step: step.value,
+        min_read: minRead.value,
+        min_reads: minReads.value,
+        min_share: minShare.value,
+        threads: threads.value
+      },
+      onResult: async (result, runId) =>
+        // The ring draws the genes at their real coordinates, which only the
+        // gene table carries, so the panel is told where that table is.
+        handleResultWithModal(result, result?.output_path || rowsPath, 'lof', inputFiles || reads, runId,
+          { genesPath: document.getElementById('lof-genes').value })
+    });
+  } finally {
+    if (!startedRun) setProcessing(false);
+  }
+}
+
 // Result handlers
 function handleResult(result, runId = 0) {
   if (runId && !isRunCurrent(runId)) return 'cancelled';
@@ -1381,6 +1513,10 @@ async function handleClassifyResult(result, runId, context) {
     if (vizTabBar) vizTabBar.innerHTML = '';
 
     // Sync function: update all tab bars + load content
+    // The tree marks which samples carry resistance, and that lives in the other
+    // set of the same run, so each set is shown the list of both.
+    const setsContext = { ...(context || {}), outputSets: outputSets.map(set => ({ name: set.name, path: set.path })) };
+
     const switchToSet = async (index) => {
       [tabBar, vizTabBar].forEach(bar => {
         if (!bar) return;
@@ -1392,7 +1528,7 @@ async function handleClassifyResult(result, runId, context) {
         const content = await readTextFile(outputSets[index].path);
         if (content) {
           await loadUndeterminedBeside(outputSets[index].path);
-          showInlineResults('classify', outputSets[index].path, content, null, context);
+          showInlineResults('classify', outputSets[index].path, content, null, setsContext);
           refreshVisualizationForTool('classify');
         }
       } catch (err) {

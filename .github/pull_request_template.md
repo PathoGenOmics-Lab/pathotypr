@@ -26,5 +26,5 @@ call you got before and after.
 - [ ] `cargo test` passes.
 - [ ] `cargo check` is clean.
 - [ ] New behaviour has a test, or I have said why it does not.
-- [ ] Documentation under `docs/` is updated if the change is user-visible.
+- [ ] Documentation under `docs/pages/` is updated if the change is user-visible.
 - [ ] Nothing in the diff hard-codes an assumption about one organism.

@@ -417,7 +417,7 @@ pub fn run(args: SplitFastqArgs) -> AppResult<()> {
         samples_to_process = read_sample_list(list_path)?;
     } else if args.paired {
         // Manual paired mode: files are grouped sequentially in pairs
-        if args.input.len() % 2 != 0 {
+        if !args.input.len().is_multiple_of(2) {
             return Err(AppError::Generic(format!(
                 "--paired requires an even number of input files. Found {}.",
                 args.input.len()
@@ -477,7 +477,7 @@ pub fn run(args: SplitFastqArgs) -> AppResult<()> {
     let mut generated_outputs = Vec::new();
 
     let mut ordered_samples: Vec<(&String, &Vec<String>)> = samples_to_process.iter().collect();
-    ordered_samples.sort_by(|(a, _), (b, _)| a.cmp(b));
+    ordered_samples.sort_by_key(|(a, _)| *a);
 
     let mut used_output_names: HashMap<String, usize> = HashMap::new();
 
@@ -796,6 +796,14 @@ pub fn run(args: SplitFastqArgs) -> AppResult<()> {
                     // the variant where the locus was barely read say nothing
                     // about a population, and the same marker read deeply
                     // enough would have been settled above.
+                    if depth >= args.min_depth {
+                        // Every locus of the lineage the sample read and did
+                        // not call present, so that the share of a whole
+                        // lineage can be weighed rather than one marker's two
+                        // or three reads; see `MIN_LABEL_ALLELE_PERCENT`.
+                        counts.alt_reads = counts.alt_reads.saturating_add(alternate);
+                        counts.locus_depth = counts.locus_depth.saturating_add(depth);
+                    }
                     if depth >= args.min_depth
                         && alternate >= crate::mixture::MIN_SUBTHRESHOLD_READS
                         && percent >= crate::mixture::MIN_SUBTHRESHOLD_PERCENT

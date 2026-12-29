@@ -482,8 +482,10 @@ fn collect_marker_lines<'a>(
                     }
                 } else if kmer_alt {
                     // Both alleles turned up and nothing can say which copy
-                    // this locus is. Reporting it present would be a guess.
-                    "ambiguous_both_alleles"
+                    // this locus is. Reporting it present would be a guess,
+                    // and several of these on one lineage are what two strains
+                    // in one assembly look like; see `crate::mixture`.
+                    AMBIGUOUS_BOTH_ALLELES
                 } else if marker_index
                     .site_of(id)
                     .is_some_and(|site| site_read[site] && site_hit_counts[site] < entry.ref_copies)
@@ -957,6 +959,10 @@ fn update_summary_from_detail_line(
 /// How each lineage label of the panel was read, per genome.
 type MixtureMap = HashMap<String, HashMap<String, crate::mixture::LabelEvidence>>;
 
+/// The reason an undetermined row carries when the genome showed both alleles
+/// of a marker and no anchor could say which copy of the locus it read.
+const AMBIGUOUS_BOTH_ALLELES: &str = "ambiguous_both_alleles";
+
 /// Folds one detail row into the mixture evidence of its genome: the marker's
 /// variant was found, so its own exact lineage path has one marker present.
 ///
@@ -993,7 +999,17 @@ fn update_mixture_from_undetermined_line(mixture_map: &mut MixtureMap, line: &st
         Some(value) if !value.is_empty() => value,
         _ => return,
     };
-    genome_entry.entry(lineage_path.to_string()).or_default().undetermined += 1;
+    // The reason matters for one of them. A marker whose two alleles both
+    // turned up was read, twice, and nothing could say which copy of the locus
+    // either reading came from. Several of those on one lineage are the only
+    // thing an assembly of two strains leaves behind, so they are counted
+    // apart from the markers nothing read at all.
+    let both_alleles = fields.nth(2) == Some(AMBIGUOUS_BOTH_ALLELES);
+    let counts = genome_entry.entry(lineage_path.to_string()).or_default();
+    counts.undetermined += 1;
+    if both_alleles {
+        counts.both_alleles += 1;
+    }
 }
 
 /// How many markers the panel defines for each exact lineage path, counted
@@ -1192,7 +1208,7 @@ pub fn run(args: Args) -> AppResult<()> {
             "--min-flank-bases {} leaves no room for an allele in a {}-mer; use a value below {}.",
             args.min_flank_bases,
             k,
-            (k + 1) / 2
+            k.div_ceil(2)
         )));
     }
 
@@ -1214,7 +1230,7 @@ pub fn run(args: Args) -> AppResult<()> {
     let base_name = if args.ofile.ends_with(".tsv") { args.ofile.trim_end_matches(".tsv").to_string() } else { args.ofile.clone() };
     generated_outputs.push(detailed_file.clone());
 
-    info!("Writing detailed output to: {}", &detailed_file);
+    info!("Writing detailed output to: {}", detailed_file);
     let mut outfile = match File::create(&detailed_file) {
         Ok(f) => BufWriter::new(f),
         Err(e) => { cleanup_generated_outputs(&generated_outputs); return Err(AppError::Io(e)); }
@@ -1229,7 +1245,7 @@ pub fn run(args: Args) -> AppResult<()> {
     // genome hides behind a nearby change looks exactly like one it lacks.
     let undetermined_file = format!("{}_undetermined.tsv", base_name);
     generated_outputs.push(undetermined_file.clone());
-    info!("Writing undetermined markers to: {}", &undetermined_file);
+    info!("Writing undetermined markers to: {}", undetermined_file);
     let mut undetermined_out = match File::create(&undetermined_file) {
         Ok(f) => BufWriter::new(f),
         Err(e) => { drop(outfile); cleanup_generated_outputs(&generated_outputs); return Err(AppError::Io(e)); }
@@ -1268,7 +1284,7 @@ pub fn run(args: Args) -> AppResult<()> {
     let mut emitted_lines = 0usize;
     let process_result = process_genomes(&args, &marker_index, k, &ref_seq, &ref_seq_rc, |row| {
         emitted_lines += 1;
-        if emitted_lines % 2048 == 0 { check_cancelled(cancel_token)?; }
+        if emitted_lines.is_multiple_of(2048) { check_cancelled(cancel_token)?; }
         match row {
             OutputRow::Detail(line) => {
                 write!(outfile, "{}", line).map_err(AppError::Io)?;
@@ -1360,7 +1376,7 @@ pub fn run(args: Args) -> AppResult<()> {
             undetermined_total,
             undetermined_count_map.len(),
             lineage_count_map.len(),
-            &undetermined_file
+            undetermined_file
         );
     } else {
         info!("Every marker was read in every genome, as present or as reference.");
@@ -1368,7 +1384,7 @@ pub fn run(args: Args) -> AppResult<()> {
 
     let summary_file = format!("{}_summary.tsv", base_name);
     generated_outputs.push(summary_file.clone());
-    info!("Writing summary output to: {}", &summary_file);
+    info!("Writing summary output to: {}", summary_file);
     let mut summary_out = match File::create(&summary_file) {
         Ok(f) => BufWriter::new(f),
         Err(e) => { cleanup_generated_outputs(&generated_outputs); return Err(AppError::Io(e)); }
@@ -1464,7 +1480,7 @@ pub fn run(args: Args) -> AppResult<()> {
     if not_clonal > 0 {
         info!(
             "{} genomes carry markers that no single lineage accounts for; see the mixture columns of {}",
-            not_clonal, &summary_file
+            not_clonal, summary_file
         );
     }
     if let Err(e) = check_cancelled(cancel_token) {

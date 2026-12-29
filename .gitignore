@@ -2,9 +2,8 @@
 **/target/
 *.DS_Store
 
-# MkDocs build output & cache
+# The documentation site, written by docs/build.mjs
 /site/
-.cache/
 
 # Python bytecode
 __pycache__/

@@ -4,6 +4,11 @@
 
 import { lineageColors, fallbackColors, TIMING } from './config.js';
 import { getPanelResultsData, initToolCharts, setToolChart, destroyToolCharts, getToolCharts } from './state.js';
+import { renderGeneLossCharts } from './lof-charts.js';
+import { renderLineageTree } from './lineage-tree.js';
+import { renderMutationMap } from './mutation-map.js';
+import { renderGenomeRing } from './genome-ring.js';
+import { hidePlot } from './plot-core.js';
 import { logMessage } from './console.js';
 import { escapeHtml } from './utils.js';
 import { readFastaRange, readTextFile } from './tauri.js';
@@ -290,13 +295,54 @@ function findSampleColumnIndex(headers, labelColIdx = -1) {
   return idx;
 }
 
+/**
+ * Columns that only a table of one row per marker carries.
+ *
+ * split-fastq writes its per-sample detail as <prefix>_<sample>_mutations.tsv
+ * and names no sample inside the file, so a row there is a marker, not a
+ * sample. Without this, every marker read counted as a sample and a single
+ * sample was reported as 73.
+ */
+const MARKER_ROW_TOKENS = [
+  'kmer', 'kmerpos', 'snpgenome', 'snpreference', 'refallele', 'altallele',
+  'altfraction', 'altcount', 'refcount', 'aapos', 'aachange', 'mutation',
+];
+
+/** True when each row of this table is a marker read, not a sample. */
+function looksLikeMarkerRows(headers) {
+  // normalizeHeader writes k-mer as k_mer and AA_Pos as aa_pos, so the
+  // separators come out before the tokens above are looked for.
+  const normalized = (headers || []).map(h => normalizeHeader(h).replace(/_/g, ''));
+  let hits = 0;
+  for (const token of MARKER_ROW_TOKENS) {
+    if (normalized.some(h => h.includes(token))) hits += 1;
+  }
+  // Two of these together is a marker table; one alone could be a summary
+  // column that happens to mention a position.
+  return hits >= 2;
+}
+
+/**
+ * Whether the per-label tally counts markers rather than samples. It does when
+ * the table is one row per marker and nothing in it names a sample, which is
+ * split-fastq's per-sample detail. Saying "56 samples" of a tally like that,
+ * for a file holding one sample, is the error this answers.
+ */
+function countsAreMarkerReads(data, labelColIdx = -1) {
+  const headers = Array.isArray(data?.headers) ? data.headers : [];
+  return findSampleColumnIndex(headers, labelColIdx) === -1 && looksLikeMarkerRows(headers);
+}
+
 function estimateSampleCount(data, labelColIdx = -1) {
   const headers = Array.isArray(data?.headers) ? data.headers : [];
   const rows = Array.isArray(data?.rows) ? data.rows : [];
   if (rows.length === 0) return 0;
 
   const sampleColIdx = findSampleColumnIndex(headers, labelColIdx);
-  if (sampleColIdx === -1) return rows.length;
+  // No column names the sample. One row per marker means they all came from
+  // the same one; anything else is one row per sample, as predict and match
+  // write it.
+  if (sampleColIdx === -1) return looksLikeMarkerRows(headers) ? 1 : rows.length;
 
   const unique = new Set();
   rows.forEach(row => {
@@ -353,6 +399,8 @@ export function setupAllVisualizations() {
   setupToolVisualization('predict', 'Prediction Distribution', 'prediction');
   setupToolVisualization('splitfq', 'Genotype Distribution', 'major_lineage');
   setupToolVisualization('match', 'Reference Distribution', 'best_match');
+  // Gene loss draws its own charts, so it takes none of the generic controls.
+  setupToolVisualization('lof', 'Gene Loss Profile', 'verdict', { generic: false });
 }
 
 function ensureVisualizationControls(vizPanel, toolId) {
@@ -450,7 +498,7 @@ function renderSingleSampleSummary(toolId, summary) {
     </div>
     <div class="viz-single-metrics">
       <article class="viz-single-metric">
-        <span>Assigned</span>
+        <span>${escapeHtml(summary.assignedLabel || 'Assigned')}</span>
         <strong>${escapeHtml(String(summary.assignedCount))}</strong>
       </article>
       <article class="viz-single-metric">
@@ -1850,7 +1898,7 @@ function buildGenotypingInsightSections(data) {
         m.set(r.lineagePath, (m.get(r.lineagePath) || 0) + 1);
       });
       const multiSample = bySample.size > 1;
-      if (multiSample) {
+      if (multiSample && !data.lineageTreeShown) {
         const perSample = buildLineageComposition(
           new Map([...bySample].map(([sample, m]) =>
             [sample, [...m].map(([lineage, count]) => ({ lineage, count }))]))
@@ -1866,7 +1914,10 @@ function buildGenotypingInsightSections(data) {
       if (!(records.length > 0 && new Set(records.map(r => r.sample)).size > 1)) {
         html += renderMixedLineagesHtml(detectMixedLineages(buildLineageBranches(entries)));
       }
-      html += renderLineageLevelsHtml(buildLineageLevels(entries));
+      if (!data.lineageTreeShown) {
+        // The tree carries the hierarchy, with the samples on it.
+        html += renderLineageLevelsHtml(buildLineageLevels(entries));
+      }
     }
   }
 
@@ -3057,16 +3108,24 @@ function renderToolInsights(toolId, data, counts, primaryColumn) {
   // the tally would exceed the number of samples ("600% assigned"). What is
   // assigned there is the sample itself: it carries at least one marker.
   const drCalls = buildDrCallSummary(data, primaryColumn);
+  // On a table of marker reads the tally counts markers, so it is neither the
+  // number of samples assigned nor a share of them.
+  const perMarker = !drCalls && countsAreMarkerReads(data, labelColIdx);
+  const tallyTotal = Object.values(counts).reduce((acc, value) => acc + value, 0);
   const assignedCount = drCalls
     ? drCalls.sampleSummaries.size
-    : Object.values(counts).reduce((acc, value) => acc + value, 0);
+    : (perMarker ? (tallyTotal > 0 ? sampleCount : 0) : tallyTotal);
   const unknownCount = Math.max(sampleCount - assignedCount, 0);
   const distinctCount = Object.keys(counts).length;
   const topEntry = Object.entries(counts)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], undefined, { sensitivity: 'base' }))[0];
   const topLabel = topEntry?.[0] || 'N/A';
   const topCount = topEntry?.[1] || 0;
-  const topShare = sampleCount > 0 ? (topCount / sampleCount) * 100 : 0;
+  const topBase = perMarker ? tallyTotal : sampleCount;
+  const topShare = topBase > 0 ? (topCount / topBase) * 100 : 0;
+  const topUnit = perMarker
+    ? `${topCount} ${topCount === 1 ? 'marker' : 'markers'}`
+    : `${topCount} ${topCount === 1 ? 'sample' : 'samples'}`;
 
   const quality = findQualityMetricSummary(toolId, data);
   const cards = [
@@ -3088,7 +3147,7 @@ function renderToolInsights(toolId, data, counts, primaryColumn) {
     {
       label: 'Top Call',
       value: topLabel,
-      sub: `${topCount} samples (${formatPlotDecimal(topShare, 1)}%)`
+      sub: `${topUnit} (${formatPlotDecimal(topShare, 1)}%)`
     }
   ];
 
@@ -3125,7 +3184,7 @@ function renderToolInsights(toolId, data, counts, primaryColumn) {
         <div class="viz-outcome-item">
           <div class="viz-outcome-meta">
             <span class="viz-outcome-label">${escapeHtml(topLabel)}</span>
-            <span class="viz-outcome-value">${topCount} sample</span>
+            <span class="viz-outcome-value">${topUnit}</span>
           </div>
           <div class="viz-outcome-track">
             <span class="viz-outcome-fill" style="width:100%"></span>
@@ -3145,7 +3204,10 @@ function renderToolInsights(toolId, data, counts, primaryColumn) {
   const topEntries = sortedEntries.slice(0, 6);
   if (unknownCount > 0) topEntries.push(['Unresolved', unknownCount]);
 
-  if (topEntries.length === 0) {
+  if (data.ownPlotShown) {
+    // A row of bars per category, above a plot that already is the breakdown.
+    breakdownEl.innerHTML = '';
+  } else if (topEntries.length === 0) {
     breakdownEl.innerHTML = '<p class="viz-outcome-empty">No categorical outcomes to display.</p>';
   } else {
     breakdownEl.innerHTML = `
@@ -3177,6 +3239,9 @@ function renderToolInsights(toolId, data, counts, primaryColumn) {
   renderSplitFastqLightweightInsights(toolId, data, primaryColumn, breakdownEl);
   renderClassifyGenotypingInsights(toolId, data, breakdownEl);
   renderPredictConfidenceInsights(toolId, data, breakdownEl);
+  // With a plot of its own above, the breakdown may have nothing left to show;
+  // an empty box should not draw its own frame.
+  breakdownEl.classList.toggle('is-empty', breakdownEl.children.length === 0);
 }
 
 function clearToolInsights(toolId) {
@@ -6756,14 +6821,16 @@ function renderGenomicTrack(toolId, data) {
 /**
  * Setup visualization for a specific tool
  */
-function setupToolVisualization(toolId, title, columnName) {
+function setupToolVisualization(toolId, title, columnName, { generic = true } = {}) {
   const vizBtn = document.getElementById(`${toolId}-visualize-btn`);
   const vizPanel = document.getElementById(`${toolId}-visualization`);
   const closeBtn = vizPanel?.querySelector('.btn-close-viz');
   const fullscreenBtn = vizPanel?.querySelector('.btn-fullscreen-viz');
-  ensureVisualizationControls(vizPanel, toolId);
-  ensureVisualizationInsights(vizPanel, toolId);
-  ensureSingleSampleSummary(vizPanel, toolId);
+  if (generic) {
+    ensureVisualizationControls(vizPanel, toolId);
+    ensureVisualizationInsights(vizPanel, toolId);
+    ensureSingleSampleSummary(vizPanel, toolId);
+  }
 
   // Initialize charts storage
   initToolCharts(toolId);
@@ -7030,9 +7097,36 @@ function renderVisualization(toolId, columnName) {
   const data = getPanelResultsData(`${toolId}-results`);
   if (!data) return;
 
+  // One row per gene and per genome: counting samples per category says nothing
+  // about it, so gene loss draws its own and stops here.
+  if (toolId === 'lof') {
+    destroyToolCharts(toolId);
+    // The ring places every break on the chromosome; the doughnuts below it
+    // still count how the verdicts split, which the ring does not say.
+    renderGenomeRing(toolId, data, data?.context);
+    if (!renderGeneLossCharts(toolId, data)) {
+      setChartEmptyState(toolId, 'This table has no verdict column to chart');
+    }
+    return;
+  }
+
   const drCalls = buildDrCallSummary(data, columnName);
   const counts = drCalls ? drCalls.counts : parseToolData(data, columnName);
-  setVisualizationTitle(toolId, drCalls ? 'Resistance profile' : null);
+
+  // A lineage table gets the complex drawn as a tree, with the samples on the
+  // tip their markers read. Counting marker rows per label, which is what the
+  // doughnut did, answers a question nobody asks of a genotyping run.
+  const treeDrawn = !drCalls && renderLineageTree(toolId, data, data?.context);
+  if (!treeDrawn) hidePlot(toolId, 'lineage-tree');
+  // A resistance table gets its changes drawn on the genes they sit in.
+  const mapDrawn = Boolean(drCalls) && renderMutationMap(toolId, data, data?.context);
+  if (!mapDrawn) hidePlot(toolId, 'mutation-map');
+  // The insight sections that answer the same question as these plots, and
+  // worse, read this off rather than being rebuilt underneath them.
+  data.lineageTreeShown = Boolean(treeDrawn);
+  data.ownPlotShown = Boolean(treeDrawn || mapDrawn);
+
+  setVisualizationTitle(toolId, drCalls ? 'Resistance profile' : (treeDrawn ? 'Lineage placement' : null));
 
   const singleSampleSummary = buildSingleSampleVisualizationSummary(toolId, data, counts, columnName);
   if (singleSampleSummary && drCalls) {
@@ -7044,14 +7138,28 @@ function renderVisualization(toolId, columnName) {
   }
   renderSingleSampleSummary(toolId, singleSampleSummary);
 
+  const vizPanel = document.getElementById(`${toolId}-visualization`);
+  const chartContainer = vizPanel?.querySelector('.chart-container');
+  const chartLegend = document.getElementById(`${toolId}-chart-legend`);
+
   if (singleSampleSummary) {
     destroyToolCharts(toolId);
     resetChartCanvases(toolId);
     clearChartEmptyState(toolId);
     createToolLegend(toolId, [], [], [], 0);
+  } else if (treeDrawn || mapDrawn) {
+    // The plot answers for the whole run, so the generic pair steps aside.
+    destroyToolCharts(toolId);
+    clearChartEmptyState(toolId);
+    createToolLegend(toolId, [], [], [], 0);
   } else {
     createToolCharts(toolId, counts, getVisualizationPreferences(toolId));
   }
+  const ownPlot = Boolean(treeDrawn || mapDrawn);
+  chartContainer?.classList.toggle('hidden', ownPlot && !singleSampleSummary);
+  chartLegend?.classList.toggle('hidden', ownPlot);
+  // Top-N and "group as Other" belong to the generic pair, not to these plots.
+  vizPanel?.querySelector('.visualization-controls')?.classList.toggle('hidden', ownPlot);
 
   renderToolInsights(toolId, data, counts, columnName);
   renderGenomicTrack(toolId, data);
@@ -7077,11 +7185,14 @@ function buildSingleSampleVisualizationSummary(toolId, data, counts, primaryColu
   const assignedCount = topEntry?.[1] || 0;
   const unresolvedCount = Math.max(sampleCount - assignedCount, 0);
   const quality = findQualityMetricSummary(toolId, data);
+  // On a marker table that figure is markers behind the call, not samples.
+  const assignedLabel = countsAreMarkerReads(data, labelColIdx) ? 'Markers behind it' : 'Assigned';
 
   return {
     sampleName,
     outcomeLabel: topEntry?.[0] || 'Unresolved',
     assignedCount,
+    assignedLabel,
     unresolvedCount,
     rowCount: rows.length,
     qualityLabel: quality?.label || 'Quality',

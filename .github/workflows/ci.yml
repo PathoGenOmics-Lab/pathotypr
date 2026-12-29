@@ -48,11 +48,17 @@ jobs:
       - name: Test (core)
         run: cargo test -p pathotypr-core
 
+      # Both steps report and never fail. Measured on 2026-12-28, the crate
+      # carries 40 clippy messages and 21 files rustfmt would rewrite, so a
+      # blocking step would stop every pull request on a backlog none of them
+      # created. Until it is worked down they print what they find, one line
+      # per message and the file list rather than the whole diff, which is
+      # 9500 lines. Drop the `|| true` once the count reaches zero.
       - name: Clippy (core)
-        run: cargo clippy -p pathotypr-core --lib -- -D warnings 2>/dev/null || true
+        run: cargo clippy -p pathotypr-core --lib --message-format=short -- -D warnings || true
 
       - name: Format check
-        run: cargo fmt --check -p pathotypr-core 2>/dev/null || true
+        run: cargo fmt --check -p pathotypr-core -- -l || true
 
   # The core job never builds the desktop backend, so nothing used to compile
   # reqwest, the HTTP client or the TLS stack on a pull request.
@@ -86,6 +92,11 @@ jobs:
 
       - name: Check (gui)
         run: cargo check -p pathotypr-gui
+
+      # `cargo check` does not build test code, so without this the tests of
+      # the desktop backend would compile nowhere and rot unnoticed.
+      - name: Test (gui)
+        run: cargo test -p pathotypr-gui
 
       # reqwest is pinned to rustls so the Linux build carries no OpenSSL. A
       # dependency bump could quietly pull native-tls back in, and openssl

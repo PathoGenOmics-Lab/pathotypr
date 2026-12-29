@@ -144,7 +144,9 @@
 }
 
 body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  /* The font of the computer: the app works with no network, and a window that
+     waits on a font server is a window that opens late. */
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   font-size: 14px;
   line-height: 1.6;
   color: var(--text-primary);
@@ -6754,6 +6756,93 @@ body.track-expanded-open {
 .row-low-confidence { background-color: rgba(255, 193, 7, 0.08); }
 .row-very-low-confidence { background-color: rgba(220, 53, 69, 0.08); }
 
+/* A gene that lost its function in a gene the catalogue grades 1 or 2 is the
+   row the reader opened the table for, so it is marked in the row and in the
+   cell, never by colour alone. */
+.row-resistant { background-color: rgba(220, 38, 38, 0.09); }
+.row-resistant:hover { background-color: rgba(220, 38, 38, 0.14); }
+.row-lost-function { background-color: rgba(234, 88, 12, 0.07); }
+.cell-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px 2px 6px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.cell-mark::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.cell-mark-resistant { background: rgba(220, 38, 38, 0.14); color: #b91c1c; }
+.cell-mark-lost { background: rgba(234, 88, 12, 0.14); color: #c2410c; }
+.cell-mark-unread { background: rgba(161, 161, 170, 0.18); color: #52525b; }
+.cell-mark-intact { background: rgba(20, 184, 166, 0.14); color: #0f766e; }
+[data-theme="dark"] .cell-mark-resistant { background: rgba(220, 38, 38, 0.22); color: #fca5a5; }
+[data-theme="dark"] .cell-mark-lost { background: rgba(234, 88, 12, 0.22); color: #fdba74; }
+[data-theme="dark"] .cell-mark-unread { background: rgba(161, 161, 170, 0.22); color: #d4d4d8; }
+[data-theme="dark"] .cell-mark-intact { background: rgba(20, 184, 166, 0.22); color: #5eead4; }
+[data-theme="dark"] .row-resistant { background-color: rgba(220, 38, 38, 0.16); }
+[data-theme="dark"] .row-lost-function { background-color: rgba(234, 88, 12, 0.12); }
+
+/* ==========================================================================
+   Gene Loss charts
+   ========================================================================== */
+
+.lof-headline {
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--bg-secondary, rgba(127, 127, 127, 0.08));
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+.lof-chart-container { display: grid; grid-template-columns: 260px 1fr; gap: 28px; align-items: start; min-height: 0; }
+.lof-chart-container .chart-wrapper { height: 260px; padding: 10px; }
+.lof-verdict-legend { margin-top: 6px; justify-content: flex-start; align-content: flex-start; }
+.lof-drugs { margin-top: 28px; }
+.lof-drugs h4 { margin: 0 0 10px; font-size: 15px; color: var(--text-primary); }
+.lof-drug-legend { margin: 0 0 14px; justify-content: flex-start; }
+.lof-drug-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
+.lof-drug-card {
+  margin: 0;
+  padding: 12px 10px 14px;
+  border: 1px solid var(--border-color, rgba(127, 127, 127, 0.25));
+  border-radius: 12px;
+  text-align: center;
+}
+.lof-drug-card.has-resistance { border-color: rgba(220, 38, 38, 0.55); }
+.lof-drug-card figcaption { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.lof-drug-name { font-weight: 700; font-size: 13.5px; color: var(--text-primary); }
+.lof-drug-count { font-size: 11.5px; color: var(--text-secondary, #71717a); }
+.lof-drug-canvas { height: 118px; display: flex; align-items: center; justify-content: center; }
+.lof-drug-empty { font-size: 13px; color: var(--text-secondary, #71717a); }
+.lof-broken { margin-top: 26px; }
+.lof-broken h4 { margin: 0 0 10px; font-size: 15px; color: var(--text-primary); }
+.lof-gene-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.lof-gene-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(220, 38, 38, 0.12);
+  color: var(--text-primary);
+  font-size: 12.5px;
+}
+.lof-gene-chip b { font-weight: 700; opacity: 0.75; }
+@media (max-width: 760px) {
+  .lof-chart-container { grid-template-columns: 1fr; }
+  .lof-drug-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+}
+
 /* ==========================================================================
    Drug-resistance profile, lineage levels and allele-fraction distribution
    ========================================================================== */
@@ -7431,3 +7520,125 @@ body.track-expanded-open {
 }
 
 .qc-dot:hover { fill-opacity: 1; }
+
+
+/* ============================================================================
+   Result plots (lineage tree, mutation map, genome ring)
+   ============================================================================
+   Drawn as plain SVG, so they take their colours from the theme variables and
+   never need a redraw when the theme changes. */
+
+.visualization-content .result-plot {
+  margin: 0 0 18px;
+  padding: 0;
+  --rp-ink: var(--text-primary);
+  --rp-ink2: var(--text-secondary);
+  --rp-muted: var(--text-muted);
+  --rp-line: var(--border);
+  --rp-soft: var(--bg-input);
+  --rp-red: var(--error);
+  --rp-warn: var(--warning);
+}
+
+.result-plot-head { margin-bottom: 10px; }
+
+.result-plot-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.result-plot-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.result-plot-body { overflow-x: auto; }
+
+.rp-svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+.rp-red { color: var(--error); }
+.rp-warn { color: var(--warning); }
+
+.rp-branch { stroke: var(--rp-line); stroke-width: 1.6; }
+.rp-bracket { stroke: var(--rp-line); stroke-width: 1; }
+.rp-tip { font-size: 13.5px; font-weight: 700; fill: var(--rp-ink); }
+.rp-tip-off { font-size: 13px; font-weight: 600; fill: var(--rp-muted); }
+.rp-faint { font-size: 11.5px; fill: var(--rp-muted); }
+.rp-group { font-size: 11px; font-weight: 600; fill: var(--rp-ink2); }
+.rp-species { font-style: italic; }
+.rp-name { font-size: 10.5px; font-weight: 600; fill: var(--rp-ink2); }
+.rp-count { font-size: 12px; font-weight: 600; fill: var(--rp-ink2); }
+.rp-axis { font-size: 12px; font-weight: 600; fill: var(--rp-ink2); }
+.rp-collar { fill: none; stroke: var(--rp-red); stroke-width: 3.4; stroke-linecap: round; }
+.rp-legend-text { font-size: 11.5px; fill: var(--rp-ink2); }
+
+.rp-sample { cursor: default; outline: none; }
+.rp-sample:hover circle,
+.rp-sample:focus-visible circle { filter: brightness(1.08); }
+.rp-sample:focus-visible circle:first-of-type {
+  stroke: var(--primary);
+  stroke-width: 3;
+}
+
+.rp-table { margin-top: 12px; }
+
+.rp-table > summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 6px 0;
+  list-style: revert;
+}
+
+.rp-table > summary:hover { color: var(--text-primary); }
+
+.rp-table-scroll { max-height: 320px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+
+.rp-table table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+
+.rp-table th,
+.rp-table td {
+  text-align: left;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border-light);
+  white-space: nowrap;
+}
+
+.rp-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.rp-table td { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+
+.viz-outcome-breakdown.is-empty { display: none; }
+
+.rp-gene { font-size: 14px; font-weight: 700; font-style: italic; fill: var(--rp-ink); }
+.rp-gene-drug { font-size: 11.5px; fill: var(--rp-ink2); }
+.rp-cds { fill: var(--rp-soft); stroke: var(--rp-line); stroke-width: 1; }
+.rp-stem { stroke: var(--rp-line); stroke-width: 1.4; }
+.rp-mut { font-size: 11px; font-weight: 700; fill: var(--rp-ink); }
+.rp-section { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; fill: var(--rp-muted); }
+
+.rp-track { fill: none; stroke: var(--rp-line); stroke-width: 1; }
+.rp-subtrack { fill: none; stroke: var(--rp-soft); stroke-width: 1; }
+.rp-tick { stroke: var(--rp-muted); stroke-width: 1.2; }
+.rp-mb { font-size: 10.5px; fill: var(--rp-muted); }
+.rp-ring-gene { font-size: 11px; font-weight: 600; fill: var(--rp-ink2); }
+.rp-leader { stroke: var(--rp-line); stroke-width: 1; fill: none; }
+.rp-hero { font-size: 46px; font-weight: 700; fill: var(--rp-ink); }
+.rp-hero-sub { font-size: 11.5px; fill: var(--rp-ink2); }
+
+.rp-legend-strong { font-weight: 700; fill: var(--rp-ink); }
