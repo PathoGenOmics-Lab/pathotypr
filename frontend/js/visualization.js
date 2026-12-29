@@ -295,13 +295,54 @@ function findSampleColumnIndex(headers, labelColIdx = -1) {
   return idx;
 }
 
+/**
+ * Columns that only a table of one row per marker carries.
+ *
+ * split-fastq writes its per-sample detail as <prefix>_<sample>_mutations.tsv
+ * and names no sample inside the file, so a row there is a marker, not a
+ * sample. Without this, every marker read counted as a sample and a single
+ * sample was reported as 73.
+ */
+const MARKER_ROW_TOKENS = [
+  'kmer', 'kmerpos', 'snpgenome', 'snpreference', 'refallele', 'altallele',
+  'altfraction', 'altcount', 'refcount', 'aapos', 'aachange', 'mutation',
+];
+
+/** True when each row of this table is a marker read, not a sample. */
+function looksLikeMarkerRows(headers) {
+  // normalizeHeader writes k-mer as k_mer and AA_Pos as aa_pos, so the
+  // separators come out before the tokens above are looked for.
+  const normalized = (headers || []).map(h => normalizeHeader(h).replace(/_/g, ''));
+  let hits = 0;
+  for (const token of MARKER_ROW_TOKENS) {
+    if (normalized.some(h => h.includes(token))) hits += 1;
+  }
+  // Two of these together is a marker table; one alone could be a summary
+  // column that happens to mention a position.
+  return hits >= 2;
+}
+
+/**
+ * Whether the per-label tally counts markers rather than samples. It does when
+ * the table is one row per marker and nothing in it names a sample, which is
+ * split-fastq's per-sample detail. Saying "56 samples" of a tally like that,
+ * for a file holding one sample, is the error this answers.
+ */
+function countsAreMarkerReads(data, labelColIdx = -1) {
+  const headers = Array.isArray(data?.headers) ? data.headers : [];
+  return findSampleColumnIndex(headers, labelColIdx) === -1 && looksLikeMarkerRows(headers);
+}
+
 function estimateSampleCount(data, labelColIdx = -1) {
   const headers = Array.isArray(data?.headers) ? data.headers : [];
   const rows = Array.isArray(data?.rows) ? data.rows : [];
   if (rows.length === 0) return 0;
 
   const sampleColIdx = findSampleColumnIndex(headers, labelColIdx);
-  if (sampleColIdx === -1) return rows.length;
+  // No column names the sample. One row per marker means they all came from
+  // the same one; anything else is one row per sample, as predict and match
+  // write it.
+  if (sampleColIdx === -1) return looksLikeMarkerRows(headers) ? 1 : rows.length;
 
   const unique = new Set();
   rows.forEach(row => {
@@ -457,7 +498,7 @@ function renderSingleSampleSummary(toolId, summary) {
     </div>
     <div class="viz-single-metrics">
       <article class="viz-single-metric">
-        <span>Assigned</span>
+        <span>${escapeHtml(summary.assignedLabel || 'Assigned')}</span>
         <strong>${escapeHtml(String(summary.assignedCount))}</strong>
       </article>
       <article class="viz-single-metric">
@@ -3067,16 +3108,24 @@ function renderToolInsights(toolId, data, counts, primaryColumn) {
   // the tally would exceed the number of samples ("600% assigned"). What is
   // assigned there is the sample itself: it carries at least one marker.
   const drCalls = buildDrCallSummary(data, primaryColumn);
+  // On a table of marker reads the tally counts markers, so it is neither the
+  // number of samples assigned nor a share of them.
+  const perMarker = !drCalls && countsAreMarkerReads(data, labelColIdx);
+  const tallyTotal = Object.values(counts).reduce((acc, value) => acc + value, 0);
   const assignedCount = drCalls
     ? drCalls.sampleSummaries.size
-    : Object.values(counts).reduce((acc, value) => acc + value, 0);
+    : (perMarker ? (tallyTotal > 0 ? sampleCount : 0) : tallyTotal);
   const unknownCount = Math.max(sampleCount - assignedCount, 0);
   const distinctCount = Object.keys(counts).length;
   const topEntry = Object.entries(counts)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], undefined, { sensitivity: 'base' }))[0];
   const topLabel = topEntry?.[0] || 'N/A';
   const topCount = topEntry?.[1] || 0;
-  const topShare = sampleCount > 0 ? (topCount / sampleCount) * 100 : 0;
+  const topBase = perMarker ? tallyTotal : sampleCount;
+  const topShare = topBase > 0 ? (topCount / topBase) * 100 : 0;
+  const topUnit = perMarker
+    ? `${topCount} ${topCount === 1 ? 'marker' : 'markers'}`
+    : `${topCount} ${topCount === 1 ? 'sample' : 'samples'}`;
 
   const quality = findQualityMetricSummary(toolId, data);
   const cards = [
@@ -3098,7 +3147,7 @@ function renderToolInsights(toolId, data, counts, primaryColumn) {
     {
       label: 'Top Call',
       value: topLabel,
-      sub: `${topCount} samples (${formatPlotDecimal(topShare, 1)}%)`
+      sub: `${topUnit} (${formatPlotDecimal(topShare, 1)}%)`
     }
   ];
 
@@ -3135,7 +3184,7 @@ function renderToolInsights(toolId, data, counts, primaryColumn) {
         <div class="viz-outcome-item">
           <div class="viz-outcome-meta">
             <span class="viz-outcome-label">${escapeHtml(topLabel)}</span>
-            <span class="viz-outcome-value">${topCount} sample</span>
+            <span class="viz-outcome-value">${topUnit}</span>
           </div>
           <div class="viz-outcome-track">
             <span class="viz-outcome-fill" style="width:100%"></span>
@@ -7136,11 +7185,14 @@ function buildSingleSampleVisualizationSummary(toolId, data, counts, primaryColu
   const assignedCount = topEntry?.[1] || 0;
   const unresolvedCount = Math.max(sampleCount - assignedCount, 0);
   const quality = findQualityMetricSummary(toolId, data);
+  // On a marker table that figure is markers behind the call, not samples.
+  const assignedLabel = countsAreMarkerReads(data, labelColIdx) ? 'Markers behind it' : 'Assigned';
 
   return {
     sampleName,
     outcomeLabel: topEntry?.[0] || 'Unresolved',
     assignedCount,
+    assignedLabel,
     unresolvedCount,
     rowCount: rows.length,
     qualityLabel: quality?.label || 'Quality',
