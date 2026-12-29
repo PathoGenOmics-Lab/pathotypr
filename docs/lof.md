@@ -166,10 +166,32 @@ about it. A row from reads never says `no_length_change`.
 | From reads | What it means |
 |---|---|
 | `frameshift`, `in_frame_indel` | the reads measured it |
-| `gene_deleted` | nothing of this gene is read while the sample is covered |
 | `length_only_no_change` | every pair measured, no length change, protein not checked |
-| `no_length_change_partial` | most pairs measured, some stretch of the gene not |
-| `undetermined` | less than half the gene measured |
+| `conflict` | two pairs over the same stretch measured different things |
+| `undetermined` | a stretch was not measured, or something says the sample is not one clean copy of this gene: reads carrying an anchor twice, pairs read deeply that disagree, depth twice the sample's, or no anchor of the gene in any read |
+
+A gene absent from every read is **not** reported as deleted. From reads that reads the
+same as a gene present and whole whose every anchor has been changed beyond recognition,
+and one substitution every 15 bases is enough, so the row says what was seen and leaves the
+verdict open. An assembly names the deletion, because there the two flanks are read and the
+bases between them are gone.
+
+### What it refuses to answer, and why that matters
+
+The consensus only weighs the votes that exist, and the allele carrying an indel does not
+vote against a pair: it stops voting for it, because the indel broke the anchor. So a few
+reads of a clean copy can give a short pair a unanimous zero while the pair that skips the
+broken anchor measures the change. Five such reads in a sample of twelve hundred used to
+turn a frameshift into "no change", with the row still claiming every pair was measured.
+
+Three things guard that now, and each turns a wrong answer into no answer:
+
+- A pair that spans another has to agree with it. Where they do not, the stretch is refused
+  and the gene reads `conflict`.
+- The widest settled pair wins, not the narrowest, because when the anchors in between are
+  missing it is the only one the reads can measure.
+- An anchor read twice in one read casts no vote, and is counted: a tandem duplication
+  leaves the distance between two different anchors alone, so that count is its only trace.
 
 ### How deep it has to be
 
@@ -185,6 +207,10 @@ On a genome with a known frameshift in each of the 15 genes, reads cut at a fixe
 20x reads the whole thing. Below that it finds less, and the important column is the last
 one: it never claims a gene is unchanged when it did not measure all of it, because the
 pairs that span the change are the first to lose their reads.
+
+An indel too large for any pair to span, an insertion the size of IS6110 for instance,
+breaks more anchors in a row than a pair can skip, so no pair measures it. That reads as
+`undetermined` with the pairs counted, never as no length change.
 
 Speed and memory are not the constraint: 5.8 million paired 150 base reads, about
 1,750 Mbp, take under 7 seconds and 61 MB, because reads are streamed in batches and
