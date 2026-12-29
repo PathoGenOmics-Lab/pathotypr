@@ -204,8 +204,8 @@ def genes(run, folder):
         'genome_1': lose(ref, lost, 1),
         'genome_2': lose(put(ref, p - 3 * stop + 1, rc('TAG')), k + 3 * 70, 3),
         # an IS6110 has 1,355 bases, and the three where it gets in are there twice
-        'genome_3': (lambda s: s[:k + 299] + long + s[k + 296:])(lose(ref, 2401, 450)),
-        'genome_4': put(lose(ref, 2351, 550), k + 1, 'C'),
+        'genome_3': (lambda s: s[:k + 299] + long + s[k + 296:])(lose(ref, p - 3 * 150 + 1 - 50, 450 + 100)),
+        'genome_4': put(lose(ref, p - 3 * 150 + 1 - 500, 450 + 1000), k + 1, 'C'),
         'genome_5': ref,
     }
     cut = {'genome_5': 2600}  # the assembly of genome_5 has two contigs, and geneP is in both
@@ -230,8 +230,8 @@ def genes(run, folder):
         ('genome_3', 'geneK', '1,358 bases gained, as with an IS6110', 'frameshift', 'undetermined'),
         ('genome_2', 'geneP', f'A stop at codon {stop} of 150', 'premature_stop', 'length_only_no_change'),
         ('genome_4', 'geneK', 'The start codon changed', 'start_lost', 'undetermined'),
-        ('genome_3', 'geneP', 'The gene lost, and not one base more', 'gene_deleted', 'undetermined'),
-        ('genome_4', 'geneP', 'The gene lost, with 50 bases on each side', 'undetermined', 'undetermined'),
+        ('genome_3', 'geneP', 'The gene lost, with 50 bases on each side', 'gene_deleted', 'undetermined'),
+        ('genome_4', 'geneP', 'The gene lost, with 500 bases on each side', 'undetermined', 'undetermined'),
         ('genome_5', 'geneP', 'The gene cut between two contigs', 'undetermined', 'length_only_no_change'),
     ]
     for genome, gene, what, *expected in cases:

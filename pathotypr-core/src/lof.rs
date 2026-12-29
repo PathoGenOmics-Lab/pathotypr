@@ -512,6 +512,12 @@ fn candidate_positions(g: &Gene, k: usize, step: usize, reference_len: usize) ->
 fn build_anchors(reference: &[u8], genes: &[Gene], k: usize, step: usize) -> Anchors {
     let flank_search = 400usize;
     let flank_keep = 5usize;
+    // The near candidates sit one after another and stop 84 bases out, so a deletion that
+    // takes the gene and a little more than that leaves no flank to read it by, and the
+    // row says nothing about a gene that is plainly gone. These few, spread over the rest
+    // of the search, are only ever reached when every near one is missing.
+    let flank_far = 3usize;
+    let far_apart = 100usize;
 
     // Ask only about the k-mers the genes can reach, unless there are so many that
     // collecting them costs more than counting the genome outright.
@@ -618,7 +624,7 @@ fn build_anchors(reference: &[u8], genes: &[Gene], k: usize, step: usize) -> Anc
         let mut sides: [Vec<Flank>; 2] = [Vec::new(), Vec::new()];
         for (side, kept) in sides.iter_mut().enumerate() {
             for off in 0..flank_search {
-                if kept.len() >= flank_keep {
+                if kept.len() >= flank_keep + flank_far {
                     break;
                 }
                 let p = if side == 0 {
@@ -634,7 +640,8 @@ fn build_anchors(reference: &[u8], genes: &[Gene], k: usize, step: usize) -> Anc
                     v
                 };
                 if let Some(last) = kept.last() {
-                    if last.pos.abs_diff(p) < k {
+                    let apart = if kept.len() < flank_keep { k } else { far_apart };
+                    if last.pos.abs_diff(p) < apart {
                         continue;
                     }
                 }
@@ -878,6 +885,31 @@ fn gene_sequence(
     Ok(region)
 }
 
+/// The bases between the inner edges of two flanking anchors, as the query holds them.
+///
+/// `gene_sequence` cuts the gene out of that stretch, and to do it it needs the reference
+/// bases that sit beside the gene. This only measures the stretch, which is all that a
+/// deletion needs: the gene is not in there if there is no room for it.
+fn span_between(k: usize, left: Hit, right: Hit) -> Option<usize> {
+    if left.contig != right.contig || left.forward != right.forward {
+        return None;
+    }
+    let (a, b) = if left.forward {
+        (left.pos - 1 + k, right.pos - 1)
+    } else {
+        (right.pos - 1 + k, left.pos - 1)
+    };
+    b.checked_sub(a)
+}
+
+/// What can be left of a coding sequence and still be one.
+///
+/// The threshold has to be relative, or a short gene read perfectly is called deleted. The
+/// translation and the deletion both ask it, so that "almost gone" means one thing.
+fn stub(ref_len: usize) -> usize {
+    30.min(ref_len / 3)
+}
+
 /// Where `needle` sits in `hay`, but only when it sits there exactly once.
 fn once(hay: &[u8], needle: &[u8]) -> Option<usize> {
     if needle.is_empty() || needle.len() > hay.len() {
@@ -926,7 +958,7 @@ pub fn classify_protein(seq: &[u8], ref_len: usize) -> (Verdict, Vec<String>) {
             vec![format!("{} bases are not ACGT", bad)],
         );
     }
-    if seq.len() < 30.min(ref_len / 3) {
+    if seq.len() < stub(ref_len) {
         return (
             Verdict::GeneDeleted,
             vec!["coding sequence almost gone".into()],
@@ -1694,6 +1726,11 @@ fn analyse_genome(
         let mut prot_delta: Option<isize> = None;
         let mut why = "";
         let mut tried = 0usize;
+        // A deletion that takes the gene and a base or two beyond it leaves none of the
+        // reference bases beside the gene to cut on, so the sequence cannot be delimited
+        // and every flank pair is refused. What the flanks still say is that the stretch
+        // they hold has collapsed, and that is the rule this command exists for.
+        let mut collapsed: Option<(usize, usize)> = None;
         'outer: for (li, lf) in anchors.flanks[gi][0].iter().enumerate() {
             let lh = match read_once(lf.slot) {
                 Some(h) => h,
@@ -1730,6 +1767,23 @@ fn analyse_genome(
                 ) {
                     Err(e) => {
                         why = e;
+                        // Only when no anchor of the gene itself was read: a gene that is
+                        // there but changed beyond recognition reads the same way to the
+                        // anchors, and it is the bases between the flanks, not the missing
+                        // anchors, that tell the two apart.
+                        if left_gap >= 0 && right_gap >= 0 && read.is_empty() {
+                            if let Some(span) = span_between(k, lh, rh) {
+                                let in_reference =
+                                    left_gap as usize + ref_cds[gi].len() + right_gap as usize;
+                                // Those bases are all that is left of the gene and of the
+                                // two gaps beside it, so the gene keeps at most `span` of
+                                // its own: when there is no room there for a third of it,
+                                // it is not in its place.
+                                if span * 3 < ref_cds[gi].len() {
+                                    collapsed = Some((span, in_reference));
+                                }
+                            }
+                        }
                         continue;
                     }
                     Ok(cds) => {
@@ -1749,13 +1803,23 @@ fn analyse_genome(
             }
         }
         if protein == Verdict::Undetermined && prot_delta.is_none() {
-            notes.push(if !why.is_empty() {
-                why.to_string()
-            } else if tried == 0 {
-                "no flank anchor pair read".to_string()
-            } else {
-                "flanks unusable".to_string()
-            });
+            match collapsed {
+                Some((span, in_reference)) => {
+                    protein = Verdict::GeneDeleted;
+                    notes.push(format!(
+                        "coding sequence gone: {} bases between the flanking anchors where \
+                         the reference has {}",
+                        span, in_reference
+                    ));
+                }
+                None => notes.push(if !why.is_empty() {
+                    why.to_string()
+                } else if tried == 0 {
+                    "no flank anchor pair read".to_string()
+                } else {
+                    "flanks unusable".to_string()
+                }),
+            }
         }
         // A gene whose two flanks sit on different contigs is cut in two. The inner
         // anchors of each piece agree among themselves and say nothing about the cut, so
@@ -1840,15 +1904,24 @@ fn genome_name(path: &str) -> String {
             name = stripped;
         }
     }
-    // Read files come in pairs called _1 and _2, or _R1 and _R2, and the sample is one
-    // sample: without this the row is named after whichever file was passed first.
+    name.to_string()
+}
+
+/// The name one sample of reads takes from its files.
+///
+/// Read files come in pairs called `_1` and `_2`, or `_R1` and `_R2`, and the two are one
+/// sample: without this the row is named after whichever file was passed first. Assemblies
+/// are not pairs, so `genome_name` leaves those tails alone and `-i isolate_1.fasta
+/// isolate_2.fasta` keeps two rows called `isolate_1` and `isolate_2` instead of calling
+/// both of them `isolate`.
+fn read_sample_name(path: &str) -> String {
+    let name = genome_name(path);
     for tail in ["_1", "_2", "_R1", "_R2"] {
         if let Some(stripped) = name.strip_suffix(tail) {
-            name = stripped;
-            break;
+            return stripped.to_string();
         }
     }
-    name.to_string()
+    name
 }
 
 fn read_genome_list(path: &str) -> AppResult<Vec<(String, String)>> {
@@ -1988,7 +2061,7 @@ pub fn run(args: Args) -> AppResult<()> {
             if files.is_empty() {
                 return Err(AppError::Generic("--reads needs a file".into()));
             }
-            vec![(genome_name(&files[0]), files.clone())]
+            vec![(read_sample_name(&files[0]), files.clone())]
         }
         (None, None) => Vec::new(),
     };
@@ -2024,6 +2097,21 @@ pub fn run(args: Args) -> AppResult<()> {
         .to_string();
     let rows_path = format!("{}_lof.tsv", base);
     let segs_path = format!("{}_lof_segments.tsv", base);
+    // Both files are created before the genomes are read, so an output named after an
+    // input destroys it. The gene table is the one to lose: nothing else holds it.
+    let inputs = [args.ref_fasta.as_str(), args.genes.as_str()]
+        .into_iter()
+        .chain(args.tsv_genomes.as_deref())
+        .chain(args.fasta_files.iter().flatten().map(String::as_str))
+        .chain(args.reads_list.as_deref())
+        .chain(args.reads.iter().flatten().map(String::as_str))
+        .chain(genomes.iter().map(|(_, p)| p.as_str()))
+        .chain(
+            read_samples
+                .iter()
+                .flat_map(|(_, f)| f.iter().map(String::as_str)),
+        );
+    crate::common::refuse_output_over_input(inputs, &[rows_path.clone(), segs_path.clone()])?;
     info!("Writing {} and {}", rows_path, segs_path);
     let mut rows_out = BufWriter::new(File::create(&rows_path)?);
     let mut segs_out = BufWriter::new(File::create(&segs_path)?);
@@ -2663,6 +2751,70 @@ mod tests {
         let got = verdicts(&reference, &genes, &contigs);
         assert_eq!(got[0], Verdict::Undetermined);
         assert_eq!(got[1], Verdict::NoLengthChange);
+    }
+
+    #[test]
+    fn a_gene_deleted_with_the_bases_beside_it_is_still_deleted() {
+        // The rule the command exists for is "the gene is gone", and a real deletion does
+        // not stop at the first and the last base of a coding sequence. When it takes a
+        // little more, no reference base is left beside the gene to cut the sequence on,
+        // and before this the row said undetermined with nothing called.
+        // How far beyond the gene the deletion can reach and still be called: the
+        // flanking anchors stop 84 bases out, and what is left between the two of them
+        // has to be too little to hold a third of this gene, which is a short one.
+        let (reference, genes) = toy();
+        for over in [0usize, 1, 10, 50] {
+            let g = &genes[0];
+            let mut q = reference[..g.start - 1 - over].to_vec();
+            q.extend_from_slice(&reference[g.end + over..]);
+            let got = verdicts(&reference, &genes, &[("c1".into(), q)]);
+            assert_eq!(
+                got[0],
+                Verdict::GeneDeleted,
+                "{} bases of each side too",
+                over
+            );
+            assert_eq!(got[1], Verdict::NoLengthChange);
+        }
+    }
+
+    #[test]
+    fn a_gene_nobody_recognises_is_not_called_deleted() {
+        // A gene changed beyond recognition reads like a gene that is not there: no
+        // anchor of it is found either way, and the sequence cannot be cut out. What
+        // tells the two apart is that the bases are still between the flanks, so this
+        // one must not be called deleted. That false positive was found once before.
+        let (reference, genes) = toy();
+        let g = &genes[0];
+        let mut q = reference.clone();
+        let flip = |b: u8| if b == b'A' { b'C' } else { b'A' };
+        // one substitution every 7 bases leaves no 21-base anchor of the gene standing
+        let mut i = g.start - 1;
+        while i < g.end {
+            q[i] = flip(q[i]);
+            i += 7;
+        }
+        // and one on each side, so no flanking pair can delimit the sequence either
+        q[g.start - 6] = flip(q[g.start - 6]);
+        q[g.end + 4] = flip(q[g.end + 4]);
+        let got = verdicts(&reference, &genes, &[("c1".into(), q)]);
+        assert_eq!(
+            got[0],
+            Verdict::Undetermined,
+            "a gene that is there was called {:?}",
+            got[0]
+        );
+    }
+
+    #[test]
+    fn an_assembly_keeps_the_name_its_file_has() {
+        // Read files come in pairs and the two are one sample; assemblies are not pairs,
+        // and calling both rows "isolate" lost one of them.
+        assert_eq!(genome_name("isolate_1.fasta"), "isolate_1");
+        assert_eq!(genome_name("/data/isolate_2.fa.gz"), "isolate_2");
+        assert_eq!(read_sample_name("isolate_1.fastq.gz"), "isolate");
+        assert_eq!(read_sample_name("isolate_R2.fq"), "isolate");
+        assert_eq!(read_sample_name("isolate.fastq"), "isolate");
     }
 
     #[test]
