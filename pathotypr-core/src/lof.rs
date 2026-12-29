@@ -60,7 +60,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, BufWriter, Write};
 
 use crate::classify::reverse_complement_sequence;
-use crate::errors::{AppError, AppResult};
+use crate::errors::{check_cancelled, AppError, AppResult, CancellationToken};
 
 // ---------------------------------------------------------------------------
 // Arguments
@@ -119,6 +119,10 @@ pub struct Args {
     /// Share of those reads that must say the same thing.
     #[arg(long, default_value_t = 0.6)]
     pub min_share: f64,
+
+    /// Cancellation token for stopping the task (GUI only, not CLI).
+    #[arg(skip)]
+    pub cancel_token: Option<CancellationToken>,
 }
 
 /// Genomes read at once before their rows are written, so a run over thousands of
@@ -640,7 +644,11 @@ fn build_anchors(reference: &[u8], genes: &[Gene], k: usize, step: usize) -> Anc
                     v
                 };
                 if let Some(last) = kept.last() {
-                    let apart = if kept.len() < flank_keep { k } else { far_apart };
+                    let apart = if kept.len() < flank_keep {
+                        k
+                    } else {
+                        far_apart
+                    };
                     if last.pos.abs_diff(p) < apart {
                         continue;
                     }
@@ -2128,6 +2136,7 @@ pub fn run(args: Args) -> AppResult<()> {
     // the order the threads happened to finish.
     let mut called = 0usize;
     for chunk in genomes.chunks(GENOME_CHUNK) {
+        check_cancelled(&args.cancel_token)?;
         let done: AppResult<Vec<(Vec<Row>, Vec<Segment>)>> = chunk
             .par_iter()
             .map(|(name, path)| {
@@ -2190,6 +2199,7 @@ pub fn run(args: Args) -> AppResult<()> {
             pairs.of.len()
         );
         for (name, paths) in &read_samples {
+            check_cancelled(&args.cancel_token)?;
             let (rows, segments) = analyse_reads(
                 name,
                 paths,

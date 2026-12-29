@@ -6,6 +6,10 @@ import { refreshChartsForTheme } from './visualization.js';
 
 const SCHEME_LIGHT_SRC = 'pathotypr_scheme.webp';
 const SCHEME_DARK_SRC = 'pathotypr_scheme-dark.webp';
+// Half of the logo is drawn in the ink colour, which disappears on the dark
+// sidebar. Same drawing, the two inks the theme uses.
+const LOGO_LIGHT_SRC = 'logo.svg';
+const LOGO_DARK_SRC = 'logo-dark.svg';
 
 /**
  * Setup theme toggle button
@@ -48,6 +52,14 @@ function updateThemeUI(theme) {
   }
 
   updateSchemeImageForTheme(theme);
+  updateLogoForTheme(theme);
+}
+
+function updateLogoForTheme(theme) {
+  const src = theme === 'dark' ? LOGO_DARK_SRC : LOGO_LIGHT_SRC;
+  document.querySelectorAll('#app-logo, #home-logo').forEach(img => {
+    img.setAttribute('src', src);
+  });
 }
 
 function updateSchemeImageForTheme(theme) {

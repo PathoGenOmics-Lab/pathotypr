@@ -1,7 +1,7 @@
 //! Tauri command handlers for all GUI-invokable operations.
 
 use pathotypr_core::{
-    classify, classify_split_fastq, defaults, predict, r#match, train, ClassifyArgs,
+    classify, classify_split_fastq, defaults, lof, predict, r#match, train, ClassifyArgs, LofArgs,
     MatchArgs, PredictArgs, SplitFastqArgs, TrainArgs,
 };
 use serde::{Deserialize, Serialize};
@@ -59,11 +59,16 @@ pub async fn run_train(
     };
 
     let cv_active = args.cv_folds.is_some();
-    emit_progress(&app, 1, 3, if cv_active {
-        "Running cross-validation & training model..."
-    } else {
-        "Training model..."
-    });
+    emit_progress(
+        &app,
+        1,
+        3,
+        if cv_active {
+            "Running cross-validation & training model..."
+        } else {
+            "Training model..."
+        },
+    );
 
     let train_result = tauri::async_runtime::spawn_blocking(move || train::run(args)).await;
     let result = match train_result {
@@ -75,7 +80,9 @@ pub async fn run_train(
         Ok(Ok(report)) => {
             emit_progress(&app, 2, 3, "Saving model...");
             let extra = serde_json::to_value(&report).ok();
-            let accuracy_msg = if let (Some(mean), Some(std)) = (report.cv_mean_accuracy_pct, report.cv_std_accuracy_pct) {
+            let accuracy_msg = if let (Some(mean), Some(std)) =
+                (report.cv_mean_accuracy_pct, report.cv_std_accuracy_pct)
+            {
                 format!("CV Accuracy: {:.2}% ± {:.2}%", mean, std)
             } else {
                 match report.accuracy_pct {
@@ -85,7 +92,8 @@ pub async fn run_train(
                     None => "Accuracy: not evaluated".to_string(),
                 }
             };
-            let oob_msg = report.oob_accuracy_pct
+            let oob_msg = report
+                .oob_accuracy_pct
                 .map(|oob| format!(" | OOB: {:.2}%", oob))
                 .unwrap_or_default();
             TaskResult {
@@ -445,7 +453,9 @@ pub async fn run_split_fastq(
             min_alt_percent: params.min_alt_percent.unwrap_or(95),
             nested_classification: params.nested_classification.unwrap_or(false),
             no_anchor_rescue: params.no_anchor_rescue.unwrap_or(false),
-            kmer_size: params.kmer_size.unwrap_or(pathotypr_core::split_kmer::DEFAULT_MARKER_KMER_LEN),
+            kmer_size: params
+                .kmer_size
+                .unwrap_or(pathotypr_core::split_kmer::DEFAULT_MARKER_KMER_LEN),
             excel: params.excel.unwrap_or(true),
             cancel_token: Some(cancel_token.clone()),
         };
@@ -757,12 +767,7 @@ pub async fn run_match(
 
     try_start_task(&state)?;
 
-    emit_progress(
-        &app,
-        0,
-        5,
-        "Preparing reference matching...",
-    );
+    emit_progress(&app, 0, 5, "Preparing reference matching...");
 
     let request = MatchWorkerRequest {
         fastqs: params.fastqs.unwrap_or_default(),
@@ -833,6 +838,110 @@ pub async fn run_match(
             emit_complete(&app);
             finish_task(&state);
             return Err(format!("Task failed: {}", e));
+        }
+    };
+
+    emit_complete(&app);
+    finish_task(&state);
+    Ok(result)
+}
+
+// ============================================================================
+// LOF
+// ============================================================================
+
+#[derive(Debug, Deserialize)]
+pub struct LofParams {
+    pub reference: String,
+    pub genes: String,
+    pub input_list: Option<String>,
+    pub input_files: Option<Vec<String>>,
+    pub reads: Option<Vec<String>>,
+    pub reads_list: Option<String>,
+    pub output_prefix: String,
+    pub kmer_size: Option<usize>,
+    pub step: Option<usize>,
+    pub min_read: Option<f64>,
+    pub min_reads: Option<u32>,
+    pub min_share: Option<f64>,
+    pub threads: Option<usize>,
+}
+
+#[tauri::command]
+pub async fn run_lof(
+    app: AppHandle,
+    params: LofParams,
+    state: State<'_, Arc<TaskState>>,
+) -> Result<TaskResult, String> {
+    try_start_task(&state)?;
+    let cancel_token = get_cancel_token(&state);
+
+    // The command writes two tables and takes the prefix, so the same name the
+    // CLI would write is what the panel reads back.
+    let base = params
+        .output_prefix
+        .strip_suffix(".tsv")
+        .unwrap_or(&params.output_prefix)
+        .to_string();
+    let rows_path = resolve_output_path(&format!("{}_lof.tsv", base));
+    let segments_path = resolve_output_path(&format!("{}_lof_segments.tsv", base));
+
+    let args = LofArgs {
+        ref_fasta: params.reference.clone(),
+        genes: params.genes.clone(),
+        tsv_genomes: params.input_list.clone(),
+        fasta_files: params.input_files.clone(),
+        reads: params.reads.clone(),
+        reads_list: params.reads_list.clone(),
+        ofile: base,
+        kmer_size: params.kmer_size.unwrap_or(21),
+        step: params.step.unwrap_or(30),
+        min_read: params.min_read.unwrap_or(0.5),
+        min_reads: params.min_reads.unwrap_or(5),
+        min_share: params.min_share.unwrap_or(0.6),
+        num_cpu: params.threads,
+        cancel_token: Some(cancel_token.clone()),
+    };
+
+    emit_progress(&app, 0, 3, "Reading the reference and the genes...");
+    let _ = app.emit("log", "Laying anchors over the genes...");
+    emit_progress(&app, 1, 3, "Reading the genomes...");
+
+    let lof_result = tauri::async_runtime::spawn_blocking(move || lof::run(args)).await;
+
+    let result = match lof_result {
+        Err(e) => {
+            emit_complete(&app);
+            finish_task(&state);
+            return Err(format!("Task failed: {}", e));
+        }
+        Ok(Err(pathotypr_core::AppError::Cancelled)) => TaskResult {
+            success: false,
+            message: "Task cancelled by user.".to_string(),
+            output_path: None,
+            extra: None,
+        },
+        Ok(Err(e)) => {
+            let _ = app.emit("log", format!("Error: {}", e));
+            TaskResult {
+                success: false,
+                message: format!("Loss of function reading failed: {}", e),
+                output_path: None,
+                extra: None,
+            }
+        }
+        Ok(Ok(_)) => {
+            emit_progress(&app, 3, 3, "Writing the tables...");
+            let _ = app.emit("log", format!("Wrote {} and {}", rows_path, segments_path));
+            TaskResult {
+                success: true,
+                message: "Loss of function reading completed successfully!".to_string(),
+                output_path: Some(rows_path.clone()),
+                extra: Some(serde_json::json!({
+                    "rows_path": rows_path,
+                    "segments_path": segments_path,
+                })),
+            }
         }
     };
 
@@ -1432,16 +1541,94 @@ pub async fn resolve_marker_assets() -> Result<ZenodoResolution, String> {
     }
 
     if assets.iter().all(|a| a.fallback) {
-        return Ok(pinned_resolution("the deposit listed no recognisable assets"));
+        return Ok(pinned_resolution(
+            "the deposit listed no recognisable assets",
+        ));
     }
 
     Ok(ZenodoResolution {
         record_id,
-        version: record["metadata"]["version"]
-            .as_str()
-            .map(str::to_string),
+        version: record["metadata"]["version"].as_str().map(str::to_string),
         assets,
         fallback: false,
         reason: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The panel sends these keys, and nothing but a run through the app would
+    /// have shown a name that does not match. This is that run, as a test: the
+    /// JSON is what the Gene Loss form put on the bridge.
+    #[test]
+    fn the_gene_loss_form_fills_every_field() {
+        let sent = serde_json::json!({
+            "reference": "/data/ref.fasta",
+            "genes": "/data/genes.tsv",
+            "input_files": ["/data/g1.fasta", "/data/g2.fasta"],
+            "input_list": null,
+            "reads": null,
+            "reads_list": null,
+            "output_prefix": "/data/run1",
+            "kmer_size": 21,
+            "step": 30,
+            "min_read": 0.5,
+            "min_reads": 5,
+            "min_share": 0.6,
+            "threads": null
+        });
+        let params: LofParams =
+            serde_json::from_value(sent).expect("the form and the command agree");
+        assert_eq!(params.reference, "/data/ref.fasta");
+        assert_eq!(params.genes, "/data/genes.tsv");
+        assert_eq!(params.input_files.as_deref().map(<[String]>::len), Some(2));
+        assert_eq!(params.output_prefix, "/data/run1");
+        assert_eq!(params.kmer_size, Some(21));
+        assert_eq!(params.step, Some(30));
+        assert_eq!(params.min_read, Some(0.5));
+        assert_eq!(params.min_reads, Some(5));
+        assert_eq!(params.min_share, Some(0.6));
+        assert_eq!(params.threads, None);
+    }
+
+    /// Reads instead of assemblies: the other three ways in, as the four radio
+    /// buttons of the panel send them.
+    #[test]
+    fn gene_loss_takes_reads_as_well() {
+        for (key, value) in [
+            ("input_list", serde_json::json!("/data/samples.tsv")),
+            (
+                "reads",
+                serde_json::json!(["/data/s_R1.fastq.gz", "/data/s_R2.fastq.gz"]),
+            ),
+            ("reads_list", serde_json::json!("/data/reads.tsv")),
+        ] {
+            let mut sent = serde_json::json!({
+                "reference": "/data/ref.fasta",
+                "genes": "/data/genes.tsv",
+                "output_prefix": "/data/run1"
+            });
+            sent[key] = value;
+            let params: LofParams = serde_json::from_value(sent).expect("deserialises");
+            let given = params.input_list.is_some() as u8
+                + params.reads.is_some() as u8
+                + params.reads_list.is_some() as u8;
+            assert_eq!(given, 1, "{} is the only input", key);
+        }
+    }
+
+    /// Both tables take the prefix, and the panel reads the first one back.
+    #[test]
+    fn the_prefix_names_the_two_tables() {
+        for prefix in ["/data/run1", "/data/run1.tsv"] {
+            let base = prefix.strip_suffix(".tsv").unwrap_or(prefix);
+            assert_eq!(format!("{}_lof.tsv", base), "/data/run1_lof.tsv");
+            assert_eq!(
+                format!("{}_lof_segments.tsv", base),
+                "/data/run1_lof_segments.tsv"
+            );
+        }
+    }
 }
