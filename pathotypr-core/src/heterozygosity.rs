@@ -88,11 +88,17 @@ pub const MAX_DEPTH_FACTOR: f32 = 1.25;
 /// Loci needed before the two alleles are called a second strain rather than
 /// the noise of one.
 ///
-/// Measured on four mixtures made in vitro from two clinical isolates each and
+/// Measured on five mixtures made in vitro from two clinical isolates each and
 /// the pure strains they were made from, all on one platform at a comparable
-/// depth: 352, 343, 1169 and 2812 loci against 138 and 142. Two hundred and
-/// fifty sits between them, closer to the pure strains than to the thinnest
+/// depth: 343, 352, 559, 1169 and 2073 loci against 138 and 142. Two hundred
+/// and fifty sits between them, closer to the pure strains than to the thinnest
 /// mixture on purpose, since calling a pure strain mixed is the worse mistake.
+///
+/// Every one of those figures comes from reads carrying their own per-base
+/// qualities. Two of the mixtures were first measured on the same reads served
+/// with the qualities flattened to one value, which left [`MIN_BASE_QUALITY`]
+/// nothing to filter and read 2812 and 4325 loci where the real qualities read
+/// 559 and 2073. A count from such a file says nothing about this threshold.
 ///
 /// The depth cap and the quality of the deciding base are what make this
 /// possible. Without them a pure strain reads 2607 loci, which no threshold
@@ -102,10 +108,13 @@ pub const MAX_DEPTH_FACTOR: f32 = 1.25;
 /// mixtures this finds and the panel cannot are precisely those where no
 /// marker tells the two strains apart, so there is nothing to name them with.
 /// What it reports besides the count is the share the minor allele sits at,
-/// which estimates how much of the sample that strain is: measured at 26.9%,
-/// 30.6% and 26.3% on the three 70/30 mixtures and 7.1% on the 90/10 one.
+/// which estimates how much of the sample that strain is: measured at 26.3%,
+/// 26.9%, 30.6% and 35.5% on the four 70/30 mixtures and 7.3% on the 90/10
+/// one. The flattened qualities cost this too, reading the 70/30 mixture at
+/// 13.5% where its real reads say 35.5%, since the loci that error alone put
+/// just over the floor pull the median down.
 ///
-/// Six samples is a thin calibration. A shallower run is worth re-measuring
+/// Seven samples is a thin calibration. A shallower run is worth re-measuring
 /// on, where a minor strain at a tenth of the sample puts fewer reads on a
 /// locus than [`MIN_MINOR_READS`] asks for and this scan stops reaching it.
 pub const MIN_LOCI: usize = 250;
