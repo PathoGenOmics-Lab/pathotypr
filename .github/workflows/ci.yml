@@ -93,6 +93,11 @@ jobs:
       - name: Check (gui)
         run: cargo check -p pathotypr-gui
 
+      # `cargo check` does not build test code, so without this the tests of
+      # the desktop backend would compile nowhere and rot unnoticed.
+      - name: Test (gui)
+        run: cargo test -p pathotypr-gui
+
       # reqwest is pinned to rustls so the Linux build carries no OpenSSL. A
       # dependency bump could quietly pull native-tls back in, and openssl
       # with it, without anything else here noticing.

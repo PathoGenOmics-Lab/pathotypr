@@ -1,12 +1,12 @@
 ---
 title: Desktop app
-lead: Five of the six commands, with windows and buttons. Drop your files, press Run, and look at the results in tables and charts.
+lead: Every command, with windows and buttons. Drop your files, press Run, and look at the results in tables and charts.
 ---
 {{downloads}}
 
 ## 1. Load the panels {#data}
 
-{{app load|The first window. The menu on the left has the five commands that the app has. The pictures of this page have invented genomes.}}
+{{app load|The first window. The menu on the left has one line for each command. These pictures are of the published app, which does not have `lof` yet. The genomes in them are invented.}}
 
 The app downloads the panels and the model from [Zenodo](https://doi.org/10.5281/zenodo.19210043). It always takes the newest version, and it puts each file in its place.
 

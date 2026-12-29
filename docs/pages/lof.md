@@ -11,7 +11,7 @@ pathotypr lof \
 ```
 
 :::note It is not in a release yet.
-`lof` is newer than the published version, so the [desktop app](/gui/) does not have it and neither do the downloads. [Build it from the source code](/installation/#source) to use it, or wait for the next release.
+`lof` is newer than the published version, so what you download does not have it, in the terminal or in the [desktop app](/gui/). [Build it from the source code](/installation/#source) and both have it, or wait for the next release.
 :::
 
 ## Why this is not `classify` {#why}

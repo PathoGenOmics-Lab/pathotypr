@@ -5,9 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Pathotypr</title>
   <link rel="stylesheet" href="styles.css">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
@@ -17,7 +14,7 @@
     <!-- Sidebar -->
     <aside class="sidebar" id="sidebar">
       <div class="logo">
-        <img src="logo.png" alt="Pathotypr" id="app-logo">
+        <img src="logo.svg" alt="Pathotypr" id="app-logo">
         <!-- Replaced at startup by the version the backend reports; this
              literal is only the fallback shown if that call fails. -->
         <span class="version" id="app-version">v1.0.3</span>
@@ -72,6 +69,14 @@
             <line x1="16" y1="17" x2="8" y2="17"/>
           </svg>
           <span>Split FASTQ</span>
+        </button>
+
+        <button class="nav-item" data-panel="lof">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M3 12h4l2-5 3 10 2-5h7"/>
+            <path d="M3 5h2M19 19h2"/>
+          </svg>
+          <span>Gene Loss</span>
         </button>
 
         <!-- Utils Section -->
@@ -226,7 +231,7 @@
           <div class="home-grid">
             <div class="home-welcome">
               <div class="home-logo">
-                <img src="logo.png" alt="Pathotypr" class="pathotypr-logo">
+                <img src="logo.svg" alt="Pathotypr" class="pathotypr-logo" id="home-logo">
               </div>
               <h3>Welcome to Pathotypr</h3>
               <p>A comprehensive toolkit for genome classification and variant genotyping using k-mer based methods.</p>
@@ -276,6 +281,14 @@
                   </svg>
                   <span class="action-title">Split FASTQ</span>
                   <span class="action-desc">Alignment-free genotyping from reads</span>
+                </button>
+                <button class="action-card" data-goto="lof">
+                  <span class="action-badge badge-genotyping">Genotyping</span>
+                  <svg class="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M3 12h4l2-5 3 10 2-5h7"/><path d="M3 5h2M19 19h2"/>
+                  </svg>
+                  <span class="action-title">Gene Loss</span>
+                  <span class="action-desc">Read whether a gene lost its function</span>
                 </button>
                 <button class="action-card" data-goto="match">
                   <span class="action-badge badge-utils">Utilities</span>
@@ -1666,6 +1679,353 @@
               <div class="chart-legend" id="match-chart-legend"></div>
             </div>
           </div>
+        </section>
+
+        <!-- LOF PANEL -->
+        <section class="panel" id="panel-lof">
+          <form class="form" id="form-lof">
+            <!-- Left Column - Inputs -->
+            <div class="form-column-left">
+              <div class="card">
+                <div class="card-header">
+                  <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                  </svg>
+                  <h3>Reference &amp; Genes</h3>
+                </div>
+                <div class="card-body">
+                  <div class="form-group">
+                    <label>Reference FASTA <span class="required">*</span>
+                      <span class="help-tooltip">?
+                        <span class="tooltip-content">The genome the gene positions refer to. One record. Press DR Markers above to download the MTBC ancestor.</span>
+                      </span>
+                    </label>
+                    <div class="dropzone" data-target="lof-reference" data-extensions=".fasta,.fa,.fna,.fas,.gz">
+                      <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                      </svg>
+                      <div class="dropzone-text"><strong>Click to select</strong> or drag file here</div>
+                      <div class="dropzone-hint">Reference genome FASTA</div>
+                      <div class="dropzone-file">
+                        <svg class="file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <polyline points="20 6 9 17 4 12"/>
+                        </svg>
+                        <div class="file-info">
+                          <div class="file-name"></div>
+                          <div class="file-meta"></div>
+                        </div>
+                        <button type="button" class="file-remove">&times;</button>
+                      </div>
+                    </div>
+                    <input type="hidden" id="lof-reference">
+                  </div>
+                  <div class="form-group">
+                    <label>Gene Table TSV <span class="required">*</span>
+                      <span class="help-tooltip">?
+                        <span class="tooltip-content">One line per gene, with a header: gene, start, end and strand are needed; drug and grade are optional and are copied to the answer. The positions are of the reference above, counted from 1.</span>
+                      </span>
+                    </label>
+                    <div class="dropzone" data-target="lof-genes" data-extensions=".tsv,.txt,.csv">
+                      <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                        <line x1="8" y1="6" x2="21" y2="6"/>
+                        <line x1="8" y1="12" x2="21" y2="12"/>
+                        <line x1="8" y1="18" x2="21" y2="18"/>
+                      </svg>
+                      <div class="dropzone-text"><strong>Click to select</strong> or drag file here</div>
+                      <div class="dropzone-hint">gene, start, end, strand</div>
+                      <div class="dropzone-file">
+                        <svg class="file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <polyline points="20 6 9 17 4 12"/>
+                        </svg>
+                        <div class="file-info">
+                          <div class="file-name"></div>
+                          <div class="file-meta"></div>
+                        </div>
+                        <button type="button" class="file-remove">&times;</button>
+                      </div>
+                    </div>
+                    <input type="hidden" id="lof-genes">
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+                  </svg>
+                  <h3>Genomes or Reads</h3>
+                </div>
+                <div class="card-body">
+                  <div class="input-method-selector">
+                    <div class="method-option">
+                      <input type="radio" name="lof-input-method" id="lof-method-files" value="files" checked>
+                      <label for="lof-method-files">
+                        <svg class="method-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                        </svg>
+                        <span class="method-label">FASTA Files</span>
+                      </label>
+                    </div>
+                    <div class="method-option">
+                      <input type="radio" name="lof-input-method" id="lof-method-list" value="list">
+                      <label for="lof-method-list">
+                        <svg class="method-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <line x1="8" y1="6" x2="21" y2="6"/>
+                          <line x1="8" y1="12" x2="21" y2="12"/>
+                          <line x1="8" y1="18" x2="21" y2="18"/>
+                        </svg>
+                        <span class="method-label">Sample List</span>
+                      </label>
+                    </div>
+                    <div class="method-option">
+                      <input type="radio" name="lof-input-method" id="lof-method-reads" value="reads">
+                      <label for="lof-method-reads">
+                        <svg class="method-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+                          <polyline points="14 2 14 8 20 8"/>
+                        </svg>
+                        <span class="method-label">FASTQ of One Sample</span>
+                      </label>
+                    </div>
+                    <div class="method-option">
+                      <input type="radio" name="lof-input-method" id="lof-method-reads-list" value="reads-list">
+                      <label for="lof-method-reads-list">
+                        <svg class="method-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <line x1="8" y1="6" x2="21" y2="6"/>
+                          <line x1="8" y1="12" x2="21" y2="12"/>
+                          <path d="M3 6h.01M3 12h.01M3 18h.01"/>
+                        </svg>
+                        <span class="method-label">Read Sample List</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div class="form-group" id="lof-input-files-group">
+                    <div class="dropzone" data-target="lof-input" data-multiple="true" data-extensions=".fasta,.fa,.fna,.fas,.gz">
+                      <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                      </svg>
+                      <div class="dropzone-text"><strong>Click to select</strong> or drag files here</div>
+                      <div class="dropzone-hint">Assemblies, one row per file</div>
+                      <div class="dropzone-file">
+                        <svg class="file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <polyline points="20 6 9 17 4 12"/>
+                        </svg>
+                        <div class="file-info">
+                          <div class="file-name"></div>
+                          <div class="file-meta"></div>
+                        </div>
+                        <button type="button" class="file-remove">&times;</button>
+                      </div>
+                      <div class="file-chips" id="lof-chips"></div>
+                    </div>
+                    <input type="hidden" id="lof-input">
+                  </div>
+
+                  <div class="form-group hidden" id="lof-input-list-group">
+                    <div class="dropzone" data-target="lof-input-list" data-extensions=".tsv,.txt,.csv">
+                      <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                        <line x1="8" y1="6" x2="21" y2="6"/>
+                        <line x1="8" y1="12" x2="21" y2="12"/>
+                      </svg>
+                      <div class="dropzone-text"><strong>Click to select</strong> or drag file here</div>
+                      <div class="dropzone-hint">Name, a tab, the FASTA</div>
+                      <div class="dropzone-file">
+                        <svg class="file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <polyline points="20 6 9 17 4 12"/>
+                        </svg>
+                        <div class="file-info">
+                          <div class="file-name"></div>
+                          <div class="file-meta"></div>
+                        </div>
+                        <button type="button" class="file-remove">&times;</button>
+                      </div>
+                    </div>
+                    <input type="hidden" id="lof-input-list">
+                  </div>
+
+                  <div class="form-group hidden" id="lof-reads-group">
+                    <div class="dropzone" data-target="lof-reads" data-multiple="true" data-extensions=".fastq,.fq,.fastq.gz,.fq.gz">
+                      <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                        <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/>
+                        <polyline points="14 2 14 8 20 8"/>
+                      </svg>
+                      <div class="dropzone-text"><strong>Click to select</strong> or drag files here</div>
+                      <div class="dropzone-hint">R1 and R2 of one sample</div>
+                      <div class="dropzone-file">
+                        <svg class="file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <polyline points="20 6 9 17 4 12"/>
+                        </svg>
+                        <div class="file-info">
+                          <div class="file-name"></div>
+                          <div class="file-meta"></div>
+                        </div>
+                        <button type="button" class="file-remove">&times;</button>
+                      </div>
+                      <div class="file-chips" id="lof-reads-chips"></div>
+                    </div>
+                    <input type="hidden" id="lof-reads">
+                  </div>
+
+                  <div class="form-group hidden" id="lof-reads-list-group">
+                    <div class="dropzone" data-target="lof-reads-list" data-extensions=".tsv,.txt,.csv">
+                      <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                        <line x1="8" y1="6" x2="21" y2="6"/>
+                        <line x1="8" y1="12" x2="21" y2="12"/>
+                      </svg>
+                      <div class="dropzone-text"><strong>Click to select</strong> or drag file here</div>
+                      <div class="dropzone-hint">Name, a tab, R1, a tab, R2</div>
+                      <div class="dropzone-file">
+                        <svg class="file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <polyline points="20 6 9 17 4 12"/>
+                        </svg>
+                        <div class="file-info">
+                          <div class="file-name"></div>
+                          <div class="file-meta"></div>
+                        </div>
+                        <button type="button" class="file-remove">&times;</button>
+                      </div>
+                    </div>
+                    <input type="hidden" id="lof-reads-list">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Column - Output & Options (Sticky) -->
+            <div class="form-column-right">
+              <div class="card">
+                <div class="card-header">
+                  <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+                    <polyline points="17 21 17 13 7 13 7 21"/>
+                    <polyline points="7 3 7 8 15 8"/>
+                  </svg>
+                  <h3>Output</h3>
+                </div>
+                <div class="card-body">
+                  <div class="form-group">
+                    <label>Output Prefix <span class="required">*</span>
+                      <span class="help-tooltip">?
+                        <span class="tooltip-content">The start of the name of the two tables: &lt;prefix&gt;_lof.tsv and &lt;prefix&gt;_lof_segments.tsv.</span>
+                      </span>
+                    </label>
+                    <div class="file-input-wrapper">
+                      <input type="text" id="lof-output" class="output-file" placeholder="Click 'Save As' to choose location..." readonly>
+                      <button type="button" class="btn-save" data-target="lof-output" data-default="lof_results">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+                        </svg>
+                        Save As
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <circle cx="12" cy="12" r="3"/>
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                  </svg>
+                  <h3>Options</h3>
+                </div>
+                <div class="card-body">
+                  <div class="params-grid">
+                    <div class="form-group">
+                      <label>Anchor Length <span class="help-tooltip">?<span class="tooltip-content">Length of an anchor: a word of DNA that is in the reference once. 21 by default, from 11 to 32.</span></span></label>
+                      <input type="number" id="lof-kmer" value="21" min="11" max="32">
+                    </div>
+                    <div class="form-group">
+                      <label>Step <span class="help-tooltip">?<span class="tooltip-content">Bases between one anchor and the next inside a gene.</span></span></label>
+                      <input type="number" id="lof-step" value="30" min="1">
+                    </div>
+                    <div class="form-group">
+                      <label>Anchors Read <span class="help-tooltip">?<span class="tooltip-content">Share of the anchors of a gene that must be read before the distance between them is believed.</span></span></label>
+                      <input type="text" inputmode="decimal" id="lof-min-read" value="0.5" pattern="[0-9]*[.]?[0-9]+">
+                    </div>
+                    <div class="form-group">
+                      <label>Reads per Pair <span class="help-tooltip">?<span class="tooltip-content">Reads that must span a pair of anchors before their answer is used. Only for FASTQ input.</span></span></label>
+                      <input type="number" id="lof-min-reads" value="5" min="1">
+                    </div>
+                    <div class="form-group">
+                      <label>Agreement <span class="help-tooltip">?<span class="tooltip-content">Share of those reads that must say the same thing, from 0.5 to 1. Only for FASTQ input.</span></span></label>
+                      <input type="text" inputmode="decimal" id="lof-min-share" value="0.6" pattern="[0-9]*[.]?[0-9]+">
+                    </div>
+                    <div class="form-group">
+                      <label>Threads <span class="help-tooltip">?<span class="tooltip-content">Processors used to read genomes in parallel. Leave empty for automatic.</span></span></label>
+                      <input type="number" id="lof-threads" placeholder="Auto" min="1">
+                    </div>
+                  </div>
+                  <button type="button" class="btn-defaults" data-tool="lof">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                      <path d="M3 3v5h5"/>
+                    </svg>
+                    Default
+                  </button>
+                </div>
+              </div>
+            </div>
+          </form>
+
+          <!-- Results Viewer Panel -->
+          <div class="results-viewer hidden" id="lof-results" data-category="genotyping">
+            <div class="results-viewer-header">
+              <div class="results-viewer-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                  <polyline points="22 4 12 14.01 9 11.01"/>
+                </svg>
+                <h3>Results</h3>
+                <span class="results-viewer-path"></span>
+              </div>
+              <div class="results-viewer-actions">
+                <button class="btn-open-folder" title="Open in folder" aria-label="Open in folder">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+                  </svg>
+                </button>
+                <button class="btn-fullscreen-results" title="Fullscreen" aria-label="Toggle fullscreen">
+                  <svg class="icon-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+                  </svg>
+                  <svg class="icon-collapse hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M4 14h6v6m10-10h-6V4m0 6l7-7M3 21l7-7"/>
+                  </svg>
+                </button>
+                <button class="btn-close-results" title="Close" aria-label="Close results">&times;</button>
+              </div>
+            </div>
+            <div class="results-viewer-filter">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"/>
+                <path d="m21 21-4.35-4.35"/>
+              </svg>
+              <input type="text" class="results-filter-input" placeholder="Search all columns...">
+              <span class="results-row-count"></span>
+            </div>
+            <div class="results-viewer-table">
+              <table>
+                <thead></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Button to reopen results -->
+          <button class="btn-show-results hidden" id="lof-show-results">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 3h18v18H3z"/><path d="M3 9h18"/><path d="M9 21V9"/>
+            </svg>
+            View Results
+          </button>
         </section>
 
       <!-- Sticky Footer with Run Button -->
