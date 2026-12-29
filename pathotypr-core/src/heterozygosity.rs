@@ -94,6 +94,14 @@ pub const MAX_DEPTH_FACTOR: f32 = 1.25;
 /// locus than [`MIN_MINOR_READS`] asks for and this scan stops reaching it.
 pub const MIN_LOCI: usize = 250;
 
+/// Loci the scan has to have read before its silence means anything.
+///
+/// A wrong reference, a sample too shallow to clear [`MIN_MINOR_READS`]
+/// anywhere, or a reference shorter than the window all leave the scan with
+/// nothing read, and a count of zero then says only that nobody looked. Far
+/// below what a real run examines, which is in the millions.
+pub const MIN_EXAMINED: usize = 10_000;
+
 /// The reference's own k-mers, in both orientations, for every window it holds
 /// exactly once.
 pub struct ReferenceKmers {
@@ -141,6 +149,19 @@ fn reverse_complement_code(code: u64, kmer_len: usize) -> u64 {
     rc
 }
 
+/// Whether a window of this length has a middle base at all.
+///
+/// The index holds both orientations of a window pointing at one position,
+/// which only holds with an odd length: the base at `k / 2` of a reverse
+/// complement is the base at `k - 1 - k / 2` of the forward form, and those
+/// are the same base only when `k` is odd. With an even length the reads of
+/// the minus strand place their allele one base along, so every real locus
+/// splits in two, each at half its share: measured on a real mixed sample,
+/// 380 loci at k = 31 against 610 at k = 30.
+pub fn has_middle_base(kmer_len: usize) -> bool {
+    kmer_len % 2 == 1
+}
+
 /// The bit offset of the window's middle base.
 fn middle_shift(kmer_len: usize) -> u32 {
     // The first base sits in the highest bits, so the base at index i is at
@@ -161,6 +182,10 @@ fn with_middle(code: u64, kmer_len: usize, base: u64) -> u64 {
 /// counted together, and two alleles at one locus is exactly what this scan
 /// looks for, so a repeat would answer yes everywhere it occurs.
 pub fn index_reference(reference: &str, kmer_len: usize) -> ReferenceKmers {
+    debug_assert!(
+        has_middle_base(kmer_len),
+        "the scan needs an odd k: see has_middle_base"
+    );
     let bases = reference.as_bytes();
     let mut first_seen: FxHashMap<u64, u32> = FxHashMap::default();
     let mut repeated: Vec<u64> = Vec::new();
@@ -287,12 +312,14 @@ pub fn scan_fastq(
                     }
                     // The middle base of this window is the one that says
                     // which allele the read carries, so a badly called one
-                    // decides nothing.
+                    // decides nothing. A record with no quality at all cannot
+                    // clear that bar either: FASTA read through this path used
+                    // to skip the filter altogether, and without it a clonal
+                    // sample reports about 2,607 loci rather than 138.
                     let middle = (i + 1 - kmer_len) + kmer_len / 2;
-                    if !quality.is_empty()
-                        && quality
-                            .get(middle)
-                            .is_none_or(|q| q.saturating_sub(PHRED_OFFSET) < MIN_BASE_QUALITY)
+                    if quality
+                        .get(middle)
+                        .is_none_or(|q| q.saturating_sub(PHRED_OFFSET) < MIN_BASE_QUALITY)
                     {
                         continue;
                     }
@@ -349,8 +376,16 @@ pub struct Heterozygosity {
 
 impl Heterozygosity {
     /// Whether this is a second strain rather than the noise of one.
+    ///
+    /// False where the scan read too little to have an opinion, so ask
+    /// [`Self::could_look`] before reading a `false` as "one strain".
     pub fn is_mixed(&self) -> bool {
-        self.loci >= MIN_LOCI
+        self.could_look() && self.loci >= MIN_LOCI
+    }
+
+    /// Whether enough of the genome was read for the answer to mean anything.
+    pub fn could_look(&self) -> bool {
+        self.examined >= MIN_EXAMINED
     }
 }
 
@@ -653,5 +688,133 @@ mod tests {
         assert_eq!(found.loci, 0);
         assert_eq!(found.median_percent, None);
         assert!(!found.is_mixed());
+    }
+
+    /// Half of a real library is read from the minus strand, and the index
+    /// holds both orientations of a window pointing at one position. With an
+    /// odd k that is one base; the test fixes it, because with an even k it is
+    /// two and every locus splits in two at half its share.
+    #[test]
+    fn reads_of_the_minus_strand_place_the_locus_where_it_is() {
+        let k = 31;
+        let seq = reference(400);
+        let locus = 200;
+        let mut variant: Vec<u8> = seq.as_bytes().to_vec();
+        variant[locus] = if variant[locus] == b'A' { b'G' } else { b'A' };
+        let variant = String::from_utf8(variant).unwrap();
+        let index = index_reference(&seq, k);
+
+        let flip = |s: &str| -> String {
+            s.bytes()
+                .rev()
+                .map(|b| match b {
+                    b'A' => 'T',
+                    b'C' => 'G',
+                    b'G' => 'C',
+                    _ => 'A',
+                })
+                .collect()
+        };
+        let dir = std::env::temp_dir().join(format!("pathotypr-minus-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("minus.fastq");
+        {
+            use std::io::Write;
+            let mut out = std::fs::File::create(&path).unwrap();
+            for (n, sequence) in [(70, flip(&seq)), (30, flip(&variant))] {
+                for i in 0..n {
+                    writeln!(out, "@r{}\n{}\n+\n{}", i, sequence, "I".repeat(sequence.len()))
+                        .unwrap();
+                }
+            }
+        }
+        let counts =
+            scan_fastq(&[path.to_string_lossy().into_owned()], &index, &None).unwrap();
+        let (found, loci) = summarise(&counts, 10);
+        std::fs::remove_dir_all(&dir).ok();
+
+        assert_eq!(found.loci, 1, "one locus differs, read from the other strand");
+        assert_eq!(loci.iter().filter(|l| l.counted).count(), 1);
+        assert_eq!(
+            loci.iter().find(|l| l.counted).map(|l| l.position),
+            Some(locus),
+            "the locus sits where the difference is"
+        );
+        let percent = found.median_percent.expect("a locus was found");
+        assert!((percent - 30.0).abs() < 0.001, "the minor share was {}", percent);
+    }
+
+    /// An even window has two middle bases, so it has none: the scan refuses
+    /// such a k rather than reporting twice the loci at half the share.
+    #[test]
+    fn an_even_window_has_no_middle_base() {
+        assert!(has_middle_base(31));
+        assert!(has_middle_base(21));
+        assert!(!has_middle_base(30));
+        assert!(!has_middle_base(2));
+    }
+
+    /// Without a quality string nothing can clear the bar the middle base has
+    /// to clear, so the read decides nothing. Read as FASTA through this path,
+    /// a clonal sample used to report thousands of loci.
+    #[test]
+    fn a_read_with_no_quality_decides_nothing() {
+        let k = 31;
+        let seq = reference(400);
+        let locus = 200;
+        let mut variant: Vec<u8> = seq.as_bytes().to_vec();
+        variant[locus] = if variant[locus] == b'A' { b'G' } else { b'A' };
+        let variant = String::from_utf8(variant).unwrap();
+        let index = index_reference(&seq, k);
+
+        let dir = std::env::temp_dir().join(format!("pathotypr-noqual-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("mix.fasta");
+        {
+            use std::io::Write;
+            let mut out = std::fs::File::create(&path).unwrap();
+            for (n, sequence) in [(70, &seq), (30, &variant)] {
+                for i in 0..n {
+                    writeln!(out, ">r{}\n{}", i, sequence).unwrap();
+                }
+            }
+        }
+        let counts =
+            scan_fastq(&[path.to_string_lossy().into_owned()], &index, &None).unwrap();
+        let (found, _) = summarise(&counts, 10);
+        std::fs::remove_dir_all(&dir).ok();
+
+        assert_eq!(found.examined, 0, "no base was called well enough to count");
+        assert_eq!(found.loci, 0);
+    }
+
+    /// Reading nothing is not reading one strain: a wrong reference or a
+    /// sample too shallow leaves the scan with no opinion, and the verdict has
+    /// to say so rather than agree with a clean pure sample.
+    #[test]
+    fn a_scan_that_read_almost_nothing_has_no_opinion() {
+        let nothing = Heterozygosity { examined: 0, loci: 0, median_percent: None, median_depth: 0 };
+        assert!(!nothing.could_look());
+        assert!(!nothing.is_mixed());
+
+        // Even a count over the threshold means nothing without the genome
+        // behind it, which is what tells this apart from a real run.
+        let shallow = Heterozygosity {
+            examined: MIN_EXAMINED - 1,
+            loci: MIN_LOCI + 10,
+            median_percent: Some(30.0),
+            median_depth: 4,
+        };
+        assert!(!shallow.could_look());
+        assert!(!shallow.is_mixed());
+
+        let real = Heterozygosity {
+            examined: 4_000_000,
+            loci: MIN_LOCI + 10,
+            median_percent: Some(30.0),
+            median_depth: 27,
+        };
+        assert!(real.could_look());
+        assert!(real.is_mixed());
     }
 }

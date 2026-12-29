@@ -485,6 +485,20 @@ pub fn run(args: SplitFastqArgs) -> AppResult<()> {
     // it indexes every window the reference holds once, which the marker
     // panel does not need.
     let genome_kmers = if args.whole_genome_mixture && !resistance_panel {
+        // The scan reads a window by the base at its middle, and an even
+        // length has no middle: see heterozygosity::has_middle_base. Refusing
+        // is the honest answer, because the run would otherwise split every
+        // locus in two and report twice the count at half the share.
+        if !crate::heterozygosity::has_middle_base(kmer_len) {
+            return Err(AppError::Generic(format!(
+                "--whole-genome-mixture needs an odd --kmer-size, and {} is even. \
+                 The scan reads the base at the middle of each window, which an even \
+                 length does not have. Use {} or {}.",
+                kmer_len,
+                kmer_len - 1,
+                kmer_len + 1
+            )));
+        }
         info!("▶ Indexing every unique window of the reference...");
         let reference = crate::classify::get_ref(&args.reference)?;
         let index = crate::heterozygosity::index_reference(&reference, kmer_len);
@@ -1031,17 +1045,29 @@ pub fn run(args: SplitFastqArgs) -> AppResult<()> {
         });
         let whole_genome = match genome_kmers.as_ref() {
             Some(index) => {
+                // Every other falible step of this loop cleans up behind
+                // itself; cancelling in the middle of the scan used to leave
+                // the outputs of the samples already done on disk.
                 let counts =
-                    crate::heterozygosity::scan_fastq(&fastq_paths, index, &args.cancel_token)?;
+                    crate::heterozygosity::scan_fastq(&fastq_paths, index, &args.cancel_token)
+                        .inspect_err(|_| cleanup_generated_outputs(&generated_outputs))?;
                 let (found, loci) = crate::heterozygosity::summarise(&counts, args.min_depth);
                 // The loci themselves, because the count alone cannot be
                 // checked: only the shares tell a second strain from what is
                 // left of error and of reads from elsewhere.
                 let loci_path =
                     format!("{}_{}_two_allele_loci.tsv", args.output_prefix, safe_output_name);
-                let mut writer = BufWriter::new(fs::File::create(&loci_path).map_err(AppError::Io)?);
+                // The file joins the cleanup list before a single byte is
+                // written, so a failure halfway through takes it with it.
+                generated_outputs.push(loci_path.clone());
+                let mut writer = BufWriter::new(
+                    fs::File::create(&loci_path)
+                        .map_err(AppError::Io)
+                        .inspect_err(|_| cleanup_generated_outputs(&generated_outputs))?,
+                );
                 writeln!(writer, "position\tref_count\talt_count\tminor_percent\tcounted")
-                    .map_err(AppError::Io)?;
+                    .map_err(AppError::Io)
+                    .inspect_err(|_| cleanup_generated_outputs(&generated_outputs))?;
                 for locus in &loci {
                     writeln!(
                         writer,
@@ -1052,17 +1078,27 @@ pub fn run(args: SplitFastqArgs) -> AppResult<()> {
                         locus.percent,
                         if locus.counted { "yes" } else { "no" }
                     )
-                    .map_err(AppError::Io)?;
+                    .map_err(AppError::Io)
+                    .inspect_err(|_| cleanup_generated_outputs(&generated_outputs))?;
                 }
-                writer.flush().map_err(AppError::Io)?;
+                writer
+                    .flush()
+                    .map_err(AppError::Io)
+                    .inspect_err(|_| cleanup_generated_outputs(&generated_outputs))?;
                 drop(writer);
-                generated_outputs.push(loci_path.clone());
-                info!(
-                    "  {} of the {} loci read with two alleles count as a second population; all of them are listed in {}",
-                    found.loci,
-                    loci.len(),
-                    &loci_path
-                );
+                if found.could_look() {
+                    info!(
+                        "  {} of the {} loci read with two alleles count as a second population; all of them are listed in {}",
+                        found.loci,
+                        loci.len(),
+                        &loci_path
+                    );
+                } else {
+                    warn!(
+                        "  Only {} loci of the reference could be read, too few to say whether this sample holds one strain or two. Check the reference and the depth of the run.",
+                        found.examined
+                    );
+                }
                 Some(found)
             }
             None => None,
