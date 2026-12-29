@@ -32,19 +32,17 @@
 //! run of N, or a stretch of unread anchors all come out as `undetermined`, never as
 //! "unchanged".
 //!
-//! # Assemblies, not reads
+//! # Assemblies and reads
 //!
-//! This takes assembled sequence. Reads are refused, at the first record, rather than
-//! accepted and answered with a table of `undetermined`: an anchor occurs in as many reads
-//! as the coverage is deep, and only an anchor found exactly once can be placed, so the
-//! whole idea rests on each locus being present once. Measuring a distance inside a single
-//! 150 base read would also mean trusting one read with no consensus behind it.
+//! An assembly goes through [`analyse_genome`], which is everything above. Reads go
+//! through [`analyse_reads`], which asks the same question per pair of anchors, because an
+//! anchor occurs in as many reads as the coverage is deep and only an anchor found exactly
+//! once can be placed. A FASTQ handed to the assembly input is refused at its first
+//! record rather than answered with a table of `undetermined`.
 //!
-//! Reads could be answered another way: count, for each pair of consecutive anchors, the
-//! reads that carry both and the bases between them, and take the consensus. That reaches
-//! the frameshifts small enough for two anchors and the gap to fit in one read, which is
-//! most of them, but never a premature stop far from an anchor or the whole coding
-//! sequence. It is a different method, not a flag on this one.
+//! The read path sees less, and says so: with no coding sequence to translate, a premature
+//! stop and a lost start codon are invisible, and a gene whose length is intact comes out
+//! as `length_only_no_change`, never `no_length_change`.
 
 use clap::Parser;
 use log::{debug, info, warn};
@@ -71,11 +69,11 @@ pub struct Args {
     pub genes: String,
 
     /// TSV listing samples: sample_name<TAB>fasta_path.
-    #[arg(short = 'l', long = "input-list", required_unless_present_any = ["fasta_files"])]
+    #[arg(short = 'l', long = "input-list", required_unless_present_any = ["fasta_files", "reads", "reads_list"])]
     pub tsv_genomes: Option<String>,
 
     /// FASTA files to analyse.
-    #[arg(long = "input-files", short = 'i', num_args = 1.., required_unless_present_any = ["tsv_genomes"])]
+    #[arg(long = "input-files", short = 'i', num_args = 1.., required_unless_present_any = ["tsv_genomes", "reads", "reads_list"])]
     pub fasta_files: Option<Vec<String>>,
 
     /// Prefix for the output files.
@@ -97,11 +95,30 @@ pub struct Args {
     /// Number of threads for reading genomes in parallel.
     #[arg(short = 't', long = "threads")]
     pub num_cpu: Option<usize>,
+
+    /// FASTQ files of one sample, read instead of an assembly. Pass R1 and R2 together.
+    #[arg(short = 'q', long = "reads", num_args = 1..)]
+    pub reads: Option<Vec<String>>,
+
+    /// TSV listing read samples: sample_name<TAB>R1[<TAB>R2].
+    #[arg(long = "reads-list")]
+    pub reads_list: Option<String>,
+
+    /// Reads that must span a pair of anchors before their answer is used.
+    #[arg(long, default_value_t = 5)]
+    pub min_reads: u32,
+
+    /// Share of those reads that must say the same thing.
+    #[arg(long, default_value_t = 0.6)]
+    pub min_share: f64,
 }
 
 /// Genomes read at once before their rows are written, so a run over thousands of
 /// assemblies does not hold all of them in memory at the same time.
 const GENOME_CHUNK: usize = 64;
+
+/// Reads scanned per batch. The batch is what sits in memory, not the file.
+const READ_BATCH: usize = 50_000;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -955,6 +972,9 @@ pub fn classify_protein(seq: &[u8], ref_len: usize) -> (Verdict, Vec<String>) {
 
 pub struct Row {
     pub genome: String,
+    /// Whether this row was read from an assembly or from reads. They answer different
+    /// questions, so a table must never leave it to be guessed.
+    pub from_reads: bool,
     pub gene: String,
     pub drug: String,
     pub grade: u8,
@@ -973,6 +993,387 @@ pub struct Segment {
     pub from: usize,
     pub to: usize,
     pub delta: isize,
+}
+
+// ---------------------------------------------------------------------------
+// From reads
+// ---------------------------------------------------------------------------
+//
+// An assembly holds each locus once, which is what lets an anchor found once be placed.
+// Reads do not: an anchor turns up in as many of them as the coverage is deep. So the
+// question is asked per pair of anchors instead of per anchor. Two consecutive anchors sit
+// about `--step` bases apart, so both of them and the bases between them fit inside one
+// short read, and that read says how many bases are there. Many reads say it, and their
+// consensus is the answer.
+//
+// This sees less than the assembly path does. There is no coding sequence to translate, so
+// a premature stop or a lost start codon is invisible, and an indel too large for one read
+// to span is invisible too. What it does see is the frameshifts that fit, which is most of
+// them.
+
+/// Which anchor pair of which gene, as one number.
+type PairId = u32;
+
+/// How many reads said each length change, for one pair of anchors.
+#[derive(Clone, Default)]
+struct PairVotes {
+    /// Length change, and the reads that said so. Kept small: a pair rarely sees more
+    /// than two or three different answers, so a vector beats a map.
+    votes: Vec<(i32, u32)>,
+    /// Reads carrying one of the two anchors but not both, which is what a change too
+    /// large for a read to span looks like.
+    half: u32,
+}
+
+impl PairVotes {
+    fn add(&mut self, delta: i32) {
+        match self.votes.iter_mut().find(|(d, _)| *d == delta) {
+            Some((_, n)) => *n += 1,
+            None => self.votes.push((delta, 1)),
+        }
+    }
+
+    fn merge(&mut self, other: &PairVotes) {
+        for (d, n) in &other.votes {
+            match self.votes.iter_mut().find(|(e, _)| e == d) {
+                Some((_, m)) => *m += n,
+                None => self.votes.push((*d, *n)),
+            }
+        }
+        self.half += other.half;
+    }
+
+    fn depth(&self) -> u32 {
+        self.votes.iter().map(|(_, n)| n).sum()
+    }
+
+    /// The length change the reads agree on, if enough of them agree.
+    fn consensus(&self, min_reads: u32, min_share: f64) -> Option<i32> {
+        let depth = self.depth();
+        if depth < min_reads {
+            return None;
+        }
+        let (delta, best) = self.votes.iter().copied().max_by_key(|(_, n)| *n)?;
+        if f64::from(best) / f64::from(depth) >= min_share {
+            Some(delta)
+        } else {
+            None
+        }
+    }
+}
+
+/// The anchor pairs of every gene, and where each anchor takes part.
+struct Pairs {
+    /// (gene, index of the first anchor of the pair, bases between them in the reference)
+    of: Vec<(usize, usize, usize)>,
+    /// For each anchor slot, the pairs it belongs to and whether it is their left end.
+    by_slot: FxHashMap<u32, Vec<(PairId, bool)>>,
+}
+
+/// How many anchors a pair may skip over.
+///
+/// An indel usually sits inside an anchor rather than in the nine bases between two, and
+/// that anchor is then in no read at all. The pair to measure is the one that skips it, so
+/// pairs are built over short skips as well. Three is as far as it goes: at a step of 30
+/// bases, four anchors apart is already 120, and the pair plus an anchor has to fit inside
+/// one read.
+const MAX_SKIP: usize = 3;
+
+impl Pairs {
+    fn new(anchors: &Anchors) -> Self {
+        let mut of = Vec::new();
+        let mut by_slot: FxHashMap<u32, Vec<(PairId, bool)>> = FxHashMap::default();
+        for (gi, inner) in anchors.inner.iter().enumerate() {
+            for i in 0..inner.len() {
+                for skip in 1..=MAX_SKIP {
+                    let Some(right) = inner.get(i + skip) else {
+                        break;
+                    };
+                    let id = of.len() as PairId;
+                    of.push((gi, i, right.pos - inner[i].pos));
+                    by_slot
+                        .entry(inner[i].slot as u32)
+                        .or_default()
+                        .push((id, true));
+                    by_slot
+                        .entry(right.slot as u32)
+                        .or_default()
+                        .push((id, false));
+                }
+            }
+        }
+        Pairs { of, by_slot }
+    }
+
+    /// How many anchors this pair spans.
+    fn skip(&self, id: PairId, anchors: &Anchors) -> usize {
+        let (gi, i, span) = self.of[id as usize];
+        let inner = &anchors.inner[gi];
+        (1..=MAX_SKIP)
+            .find(|s| inner.get(i + s).map(|a| a.pos - inner[i].pos) == Some(span))
+            .unwrap_or(1)
+    }
+}
+
+/// One read's worth of anchor hits: slot, where in the read, and on which strand.
+type ReadHits = Vec<(u32, usize, bool)>;
+
+/// Adds what one read says about the pairs it spans.
+fn vote_from_read(hits: &ReadHits, pairs: &Pairs, votes: &mut [PairVotes]) {
+    for (ai, &(slot_a, pos_a, fwd_a)) in hits.iter().enumerate() {
+        let Some(member_a) = pairs.by_slot.get(&slot_a) else {
+            continue;
+        };
+        for &(id, a_is_left) in member_a {
+            // Find the other end of this pair in the same read.
+            let other = hits.iter().enumerate().find(|(bi, &(slot_b, _, _))| {
+                *bi != ai
+                    && pairs.by_slot.get(&slot_b).is_some_and(|m| {
+                        m.iter()
+                            .any(|&(j, b_is_left)| j == id && b_is_left != a_is_left)
+                    })
+            });
+            match other {
+                None => {
+                    if a_is_left {
+                        votes[id as usize].half += 1;
+                    }
+                }
+                Some((_, &(_, pos_b, fwd_b))) => {
+                    if !a_is_left || fwd_a != fwd_b {
+                        continue; // counted once, from the left end, and only in one piece
+                    }
+                    let seen = if fwd_a {
+                        pos_b as isize - pos_a as isize
+                    } else {
+                        pos_a as isize - pos_b as isize
+                    };
+                    if seen <= 0 {
+                        continue;
+                    }
+                    let expected = pairs.of[id as usize].2 as isize;
+                    votes[id as usize].add((seen - expected) as i32);
+                }
+            }
+        }
+    }
+}
+
+/// Reads every gene of one sample, from reads rather than from an assembly.
+#[allow(clippy::too_many_arguments)]
+fn analyse_reads(
+    name: &str,
+    paths: &[String],
+    genes: &[Gene],
+    anchors: &Anchors,
+    pairs: &Pairs,
+    k: usize,
+    min_reads: u32,
+    min_share: f64,
+) -> AppResult<(Vec<Row>, Vec<Segment>)> {
+    let lookup = Lookup::new(anchors);
+    let mut votes: Vec<PairVotes> = vec![PairVotes::default(); pairs.of.len()];
+    let mut reads = 0u64;
+    let mut bases = 0u64;
+
+    for path in paths {
+        let mut reader = needletail::parse_fastx_file(path)
+            .map_err(|e| AppError::Generic(format!("Failed to open {}: {}", path, e)))?;
+        // Reads are streamed in batches: a batch is scanned in parallel, its votes are
+        // merged, and the reads are dropped. Nothing holds the file.
+        let mut batch: Vec<Vec<u8>> = Vec::with_capacity(READ_BATCH);
+        loop {
+            batch.clear();
+            while batch.len() < READ_BATCH {
+                match reader.next() {
+                    None => break,
+                    Some(record) => {
+                        let record = record.map_err(|e| {
+                            AppError::Generic(format!("Bad record in {}: {}", path, e))
+                        })?;
+                        batch.push(record.seq().to_ascii_uppercase());
+                    }
+                }
+            }
+            if batch.is_empty() {
+                break;
+            }
+            reads += batch.len() as u64;
+            bases += batch.iter().map(|r| r.len() as u64).sum::<u64>();
+            let partial = batch
+                .par_iter()
+                .fold(
+                    || (vec![PairVotes::default(); pairs.of.len()], Vec::new()),
+                    |(mut acc, mut hits), read| {
+                        hits.clear();
+                        for_each_kmer(read, k, |pos, fwd, rev| {
+                            let (canon, canon_is_fwd) = canonical(fwd, rev);
+                            if let Some(slot) = lookup.slot_of(canon) {
+                                let forward =
+                                    canon_is_fwd == lookup.anchors.canonical_is_forward[slot];
+                                hits.push((slot as u32, pos, forward));
+                            }
+                        });
+                        if hits.len() > 1 {
+                            vote_from_read(&hits, pairs, &mut acc);
+                        } else if let Some(&(slot, _, _)) = hits.first() {
+                            if let Some(member) = pairs.by_slot.get(&slot) {
+                                for &(id, is_left) in member {
+                                    if is_left {
+                                        acc[id as usize].half += 1;
+                                    }
+                                }
+                            }
+                        }
+                        (acc, hits)
+                    },
+                )
+                .map(|(acc, _)| acc)
+                .reduce(
+                    || vec![PairVotes::default(); pairs.of.len()],
+                    |mut a, b| {
+                        for (x, y) in a.iter_mut().zip(b.iter()) {
+                            x.merge(y);
+                        }
+                        a
+                    },
+                );
+            for (x, y) in votes.iter_mut().zip(partial.iter()) {
+                x.merge(y);
+            }
+        }
+    }
+    debug!("{}: {} reads, {} bases", name, reads, bases);
+
+    // Depth across every pair, to tell a gene that is not there from a sample that is thin.
+    let mut depths: Vec<u32> = votes.iter().map(|v| v.depth()).collect();
+    depths.sort_unstable();
+    let median_depth = depths.get(depths.len() / 2).copied().unwrap_or(0);
+
+    let mut rows = Vec::with_capacity(genes.len());
+    let mut segments = Vec::new();
+    for (gi, g) in genes.iter().enumerate() {
+        // Pairs of this gene, by their first anchor and how far they reach.
+        let mut by_start: FxHashMap<usize, Vec<(usize, PairId)>> = FxHashMap::default();
+        let mut spanned = 0u32;
+        let mut depth_pairs = 0usize;
+        for (id, &(gene, i, _)) in pairs.of.iter().enumerate() {
+            if gene != gi {
+                continue;
+            }
+            let id = id as PairId;
+            let skip = pairs.skip(id, anchors);
+            if skip == 1 {
+                spanned += votes[id as usize].depth();
+                depth_pairs += 1;
+            }
+            by_start.entry(i).or_default().push((skip, id));
+        }
+        for v in by_start.values_mut() {
+            v.sort_unstable();
+        }
+
+        // Walk the gene from anchor to anchor, taking the shortest pair the reads settled.
+        // An anchor broken by the very change being looked for is in no read at all, so
+        // the walk steps over it on a pair that spans it.
+        let count = anchors.inner[gi].len();
+        let total = count.saturating_sub(1);
+        let mut measured = 0usize;
+        let mut net: isize = 0;
+        let mut notes: Vec<String> = Vec::new();
+        let mut at = 0usize;
+        while at + 1 < count {
+            let step = by_start.get(&at).and_then(|options| {
+                options.iter().find_map(|&(skip, id)| {
+                    votes[id as usize]
+                        .consensus(min_reads, min_share)
+                        .map(|delta| (skip, id, delta))
+                })
+            });
+            match step {
+                None => at += 1,
+                Some((skip, id, delta)) => {
+                    measured += skip;
+                    if delta != 0 {
+                        net += delta as isize;
+                        let (_, i, _) = pairs.of[id as usize];
+                        segments.push(Segment {
+                            genome: name.to_string(),
+                            gene: g.name.clone(),
+                            from: anchors.inner[gi][i].pos,
+                            to: anchors.inner[gi][i + skip].pos,
+                            delta: delta as isize,
+                        });
+                    }
+                    at += skip;
+                }
+            }
+        }
+        let gene_depth = if depth_pairs == 0 {
+            0
+        } else {
+            spanned / depth_pairs as u32
+        };
+        let verdict = if total == 0 {
+            notes.push("no anchor pair on this gene".into());
+            Verdict::Undetermined
+        } else if measured == 0 {
+            if median_depth >= min_reads && gene_depth == 0 {
+                // Everything else is covered and this gene is not read at all.
+                Verdict::GeneDeleted
+            } else {
+                notes.push(format!(
+                    "{} of {} pairs read deeply enough",
+                    measured, total
+                ));
+                Verdict::Undetermined
+            }
+        } else if net != 0 && net % 3 != 0 {
+            Verdict::Frameshift
+        } else if net != 0 {
+            Verdict::InFrameIndel
+        } else if measured < total {
+            // A gap in the walk is a stretch of the gene nobody measured, and a frameshift
+            // hides there: at 5x most of them do, because the pairs that span the change
+            // are the ones that lose their reads first. Half the gene read is not "no
+            // change", it is half the gene read.
+            notes.push(format!("{} of {} pairs settled", measured, total));
+            if measured * 2 < total {
+                Verdict::Undetermined
+            } else {
+                Verdict::NoLengthChangePartial
+            }
+        } else {
+            // Never `no_length_change` from reads. The length is intact, and that is all
+            // this can say: there is no coding sequence to translate, so a premature stop
+            // or a lost start codon would look exactly like this. Saying "no change"
+            // would promise a check that did not happen.
+            Verdict::LengthOnlyNoChange
+        };
+        notes.push(format!(
+            "depth {} at pairs, {} in the sample",
+            gene_depth, median_depth
+        ));
+        let lof = verdict.is_loss_of_function() && (g.grade == 1 || g.grade == 2);
+        rows.push(Row {
+            genome: name.to_string(),
+            from_reads: true,
+            gene: g.name.clone(),
+            drug: g.drug.clone(),
+            grade: g.grade,
+            anchors_read: measured,
+            anchors_total: total,
+            net_change: net,
+            distance: verdict,
+            // There is no coding sequence to read out of reads, so the protein column
+            // says so rather than leaving a blank that could be mistaken for a result.
+            protein: Verdict::Undetermined,
+            verdict,
+            notes,
+        });
+        let _ = lof;
+    }
+    Ok((rows, segments))
 }
 
 /// Reads every gene of one genome.
@@ -1182,6 +1583,7 @@ fn analyse_genome(
 
         rows.push(Row {
             genome: name.to_string(),
+            from_reads: false,
             gene: g.name.clone(),
             drug: g.drug.clone(),
             grade: g.grade,
@@ -1239,6 +1641,36 @@ fn read_genome_list(path: &str) -> AppResult<Vec<(String, String)>> {
     if out.is_empty() {
         return Err(AppError::NotEnoughData(format!(
             "no genomes listed in '{}'",
+            path
+        )));
+    }
+    Ok(out)
+}
+
+/// Reads the sample sheet of a read run: name, then the files of that sample.
+fn read_sample_list(path: &str) -> AppResult<Vec<(String, Vec<String>)>> {
+    let file = File::open(path)?;
+    let mut out: Vec<(String, Vec<String>)> = Vec::new();
+    for line in BufReader::new(file).lines() {
+        let line = line?;
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut f = line.trim_end().split('\t');
+        let name = f.next().unwrap_or("").to_string();
+        let files: Vec<String> = f.filter(|s| !s.is_empty()).map(String::from).collect();
+        if name.is_empty() || files.is_empty() {
+            warn!(
+                "Skipping line without a name and a path in {}: {}",
+                path, line
+            );
+            continue;
+        }
+        out.push((name, files));
+    }
+    if out.is_empty() {
+        return Err(AppError::NotEnoughData(format!(
+            "no read samples listed in '{}'",
             path
         )));
     }
@@ -1321,11 +1753,30 @@ pub fn run(args: Args) -> AppResult<()> {
         ));
     }
 
+    // One sample is one row of the list: its name, and the files its reads are in.
+    let read_samples: Vec<(String, Vec<String>)> = match (&args.reads, &args.reads_list) {
+        (_, Some(list)) => read_sample_list(list)?,
+        (Some(files), None) => {
+            if files.is_empty() {
+                return Err(AppError::Generic("--reads needs a file".into()));
+            }
+            vec![(genome_name(&files[0]), files.clone())]
+        }
+        (None, None) => Vec::new(),
+    };
     let genomes: Vec<(String, String)> = match (&args.tsv_genomes, &args.fasta_files) {
         (Some(list), _) => read_genome_list(list)?,
         (None, Some(files)) => files.iter().map(|p| (genome_name(p), p.clone())).collect(),
-        (None, None) => return Err(AppError::Generic("no genomes given".into())),
+        (None, None) => Vec::new(),
     };
+    if genomes.is_empty() && read_samples.is_empty() {
+        return Err(AppError::Generic("no assemblies and no reads given".into()));
+    }
+    if !(0.5..=1.0).contains(&args.min_share) {
+        return Err(AppError::Generic(
+            "--min-share is a share above a half, up to 1".into(),
+        ));
+    }
 
     let base = args
         .ofile
@@ -1340,7 +1791,7 @@ pub fn run(args: Args) -> AppResult<()> {
     writeln!(
         rows_out,
         "genome\tgene\tdrug\tgrade\tanchors_read\tanchors_total\tnet_change\t\
-         distance_says\tprotein_says\tverdict\tresistant_by_rule\tnotes"
+         distance_says\tprotein_says\tverdict\tresistant_by_rule\tread_from\tnotes"
     )?;
     writeln!(segs_out, "genome\tgene\tfrom\tto\tdelta")?;
 
@@ -1375,7 +1826,7 @@ pub fn run(args: Args) -> AppResult<()> {
                 }
                 writeln!(
                     rows_out,
-                    "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                    "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                     r.genome,
                     r.gene,
                     r.drug,
@@ -1387,6 +1838,61 @@ pub fn run(args: Args) -> AppResult<()> {
                     r.protein.as_str(),
                     r.verdict.as_str(),
                     if lof { "yes" } else { "no" },
+                    if r.from_reads { "reads" } else { "assembly" },
+                    if r.notes.is_empty() {
+                        ".".to_string()
+                    } else {
+                        r.notes.join("; ")
+                    }
+                )?;
+            }
+            for s in &segments {
+                writeln!(
+                    segs_out,
+                    "{}\t{}\t{}\t{}\t{}",
+                    s.genome, s.gene, s.from, s.to, s.delta
+                )?;
+            }
+        }
+    }
+    if !read_samples.is_empty() {
+        let pairs = Pairs::new(&anchors);
+        info!(
+            "Reading {} sample(s) of reads over {} anchor pairs.",
+            read_samples.len(),
+            pairs.of.len()
+        );
+        for (name, paths) in &read_samples {
+            let (rows, segments) = analyse_reads(
+                name,
+                paths,
+                &genes,
+                &anchors,
+                &pairs,
+                k,
+                args.min_reads,
+                args.min_share,
+            )?;
+            for r in &rows {
+                let lof = r.verdict.is_loss_of_function() && (r.grade == 1 || r.grade == 2);
+                if lof {
+                    called += 1;
+                }
+                writeln!(
+                    rows_out,
+                    "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                    r.genome,
+                    r.gene,
+                    r.drug,
+                    r.grade,
+                    r.anchors_read,
+                    r.anchors_total,
+                    r.net_change,
+                    r.distance.as_str(),
+                    r.protein.as_str(),
+                    r.verdict.as_str(),
+                    if lof { "yes" } else { "no" },
+                    if r.from_reads { "reads" } else { "assembly" },
                     if r.notes.is_empty() {
                         ".".to_string()
                     } else {
@@ -1450,6 +1956,30 @@ mod tests {
         s
     }
 
+    /// A coding sequence of varied codons, so its own k-mers are unique.
+    ///
+    /// A gene of one repeated codon has no unique anchor anywhere inside it, which is true
+    /// of the real repeats too but makes a poor subject for a test about anchors.
+    fn varied_gene(len_codons: usize, seed: &mut u64) -> Vec<u8> {
+        let mut next = || {
+            *seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (*seed >> 33) as usize
+        };
+        let mut s = b"ATG".to_vec();
+        let pool: &[u8] = b"TCAGACTGGCCATTCAAGGTGTCCGAAGCTTGCAACGGTAC";
+        let codons: Vec<&[u8]> = (0..pool.len() / 3)
+            .map(|i| &pool[i * 3..i * 3 + 3])
+            .filter(|c| !STOPS.contains(c))
+            .collect();
+        for _ in 0..len_codons {
+            s.extend_from_slice(codons[next() % codons.len()]);
+        }
+        s.extend_from_slice(b"TAA");
+        s
+    }
+
     #[test]
     fn protein_verdicts() {
         let g = gene_of(50);
@@ -1497,6 +2027,119 @@ mod tests {
     }
 
     #[test]
+    fn votes_need_depth_and_agreement() {
+        let mut v = PairVotes::default();
+        for _ in 0..4 {
+            v.add(-1);
+        }
+        assert_eq!(v.consensus(5, 0.6), None, "four reads are not five");
+        v.add(-1);
+        assert_eq!(v.consensus(5, 0.6), Some(-1));
+        for _ in 0..4 {
+            v.add(0);
+        }
+        // Five against four is not a consensus at six tenths.
+        assert_eq!(v.consensus(5, 0.6), None);
+        for _ in 0..6 {
+            v.add(-1);
+        }
+        assert_eq!(v.consensus(5, 0.6), Some(-1));
+    }
+
+    #[test]
+    fn votes_merge_without_losing_any() {
+        let (mut a, mut b) = (PairVotes::default(), PairVotes::default());
+        a.add(-1);
+        a.add(-1);
+        a.half += 2;
+        b.add(-1);
+        b.add(3);
+        b.half += 1;
+        a.merge(&b);
+        assert_eq!(a.depth(), 4);
+        assert_eq!(a.half, 3);
+        assert_eq!(a.consensus(4, 0.6), Some(-1));
+    }
+
+    #[test]
+    fn pairs_skip_over_anchors_the_change_broke() {
+        // An indel usually sits inside an anchor, and that anchor is then in no read at
+        // all, so a pair that spans it is the only one that can measure the change.
+        let (reference, genes) = toy();
+        let anchors = build_anchors(&reference, &genes, 21, 30);
+        let pairs = Pairs::new(&anchors);
+        let n = anchors.inner[0].len();
+        assert!(n > 4, "the toy gene should carry a few anchors");
+        let from_first: Vec<usize> = pairs
+            .of
+            .iter()
+            .enumerate()
+            .filter(|(_, &(gene, i, _))| gene == 0 && i == 0)
+            .map(|(id, _)| pairs.skip(id as PairId, &anchors))
+            .collect();
+        assert_eq!(
+            from_first,
+            vec![1, 2, 3],
+            "one pair per skip, up to MAX_SKIP"
+        );
+    }
+
+    #[test]
+    fn a_read_measures_the_bases_between_two_anchors() {
+        let (reference, genes) = toy();
+        let anchors = build_anchors(&reference, &genes, 21, 30);
+        let pairs = Pairs::new(&anchors);
+        let (a, b) = (
+            anchors.inner[0][0].slot as u32,
+            anchors.inner[0][1].slot as u32,
+        );
+        let gap = anchors.inner[0][1].pos - anchors.inner[0][0].pos;
+
+        // Both anchors in one read, the expected distance apart: no change.
+        let mut votes = vec![PairVotes::default(); pairs.of.len()];
+        vote_from_read(
+            &vec![(a, 10, true), (b, 10 + gap, true)],
+            &pairs,
+            &mut votes,
+        );
+        let id = pairs
+            .of
+            .iter()
+            .position(|&(g, i, s)| g == 0 && i == 0 && s == gap)
+            .unwrap();
+        assert_eq!(votes[id].consensus(1, 0.6), Some(0));
+
+        // One base closer: a deletion of one.
+        let mut votes = vec![PairVotes::default(); pairs.of.len()];
+        vote_from_read(&vec![(a, 10, true), (b, 9 + gap, true)], &pairs, &mut votes);
+        assert_eq!(votes[id].consensus(1, 0.6), Some(-1));
+
+        // The same read seen from the other strand says the same thing.
+        let mut votes = vec![PairVotes::default(); pairs.of.len()];
+        vote_from_read(
+            &vec![(b, 10, false), (a, 9 + gap, false)],
+            &pairs,
+            &mut votes,
+        );
+        assert_eq!(votes[id].consensus(1, 0.6), Some(-1));
+
+        // Anchors on different strands of the same read are not a measurement.
+        let mut votes = vec![PairVotes::default(); pairs.of.len()];
+        vote_from_read(
+            &vec![(a, 10, true), (b, 10 + gap, false)],
+            &pairs,
+            &mut votes,
+        );
+        assert_eq!(votes[id].consensus(1, 0.6), None);
+
+        // Only one end in the read: counted as a read that could not span the pair.
+        let mut votes = vec![PairVotes::default(); pairs.of.len()];
+        vote_from_read(&vec![(a, 10, true)], &pairs, &mut votes);
+        assert_eq!(votes[id].depth(), 0);
+        assert_eq!(votes[id].half, 1);
+    }
+
+    #[test]
     fn reads_are_refused_at_the_first_record() {
         // Accepted, a FASTQ answers every gene with "undetermined", which looks like an
         // answer and is not one, after holding millions of reads in memory to get there.
@@ -1535,12 +2178,13 @@ mod tests {
         };
         let mut seq: Vec<u8> = (0..600).map(|_| base()).collect();
         let fwd_start = seq.len() + 1;
-        let mut fwd = gene_of(60);
+        let mut gene_seed = 0x5EED_1234u64;
+        let mut fwd = varied_gene(60, &mut gene_seed);
         seq.append(&mut fwd);
         let fwd_end = seq.len();
         seq.extend((0..400).map(|_| base()));
         let rev_start = seq.len() + 1;
-        let rev = gene_of(60);
+        let rev = varied_gene(60, &mut gene_seed);
         let rev_len = rev.len();
         seq.extend(reverse_complement_sequence(&String::from_utf8_lossy(&rev)).into_bytes());
         let rev_end = rev_start + rev_len - 1;
@@ -1682,8 +2326,12 @@ mod tests {
 
     #[test]
     fn three_bases_deleted_stay_in_frame() {
+        // A whole codon, boundary to boundary: deleting three bases across two codons can
+        // put a stop at the join, which is a premature stop and the right answer, but not
+        // what this test is about.
         let (reference, genes) = toy();
-        let cut = (genes[0].start + genes[0].end) / 2;
+        let codon = 20;
+        let cut = genes[0].start + 3 * codon;
         let mut q = reference.clone();
         q.drain(cut - 1..cut + 2);
         let got = verdicts(&reference, &genes, &[("c1".into(), q)]);

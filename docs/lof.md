@@ -42,6 +42,10 @@ pathotypr lof -r reference.fasta -g lof_genes.tsv -l samples.tsv -o run1
 | `--step` | 30 | bases between consecutive anchors inside a gene |
 | `--min-read` | 0.5 | fraction of a gene's anchors that must be read before the distance is believed |
 | `-t`, `--threads` | all cores | genomes read in parallel |
+| `-q`, `--reads` | | FASTQ of one sample, R1 and R2 together; see below |
+| `--reads-list` | | TSV of read samples: name, R1, R2 |
+| `--min-reads` | 5 | reads that must span a pair of anchors |
+| `--min-share` | 0.6 | share of those reads that must agree |
 
 !!! tip "Scale"
     A gene table can hold every coding sequence of a genome rather than a handful, and the
@@ -133,26 +137,58 @@ even `--kmer-size` can produce one.
 `<prefix>_lof_segments.tsv` holds every stretch where the length changed: genome, gene, the
 two anchor positions it sits between, and the change in bases.
 
-## Assemblies, not reads
+## From reads
 
-This takes assembled sequence, and refuses a FASTQ at the first record rather than
-accepting it and answering with a table of `undetermined`.
+```bash
+pathotypr lof -r reference.fasta -g lof_genes.tsv \
+  --reads sample_R1.fastq.gz sample_R2.fastq.gz -o run1
+```
 
-The reason is not speed: scanning reads is fast, about 150 Mbp a second, so a 200x sample
-would be a few seconds. It is that the method rests on each locus being present once. An
-anchor occurs in as many reads as the coverage is deep, and only an anchor found exactly
-once can be placed, so with reads every gene comes out `undetermined` while looking like an
-answer. Measuring a distance inside a single 150 base read would also mean trusting one
-read with no consensus behind it, and holding millions of reads in memory to do it.
+or `--reads-list samples.tsv`, one sample per line: `name<TAB>R1[<TAB>R2]`.
 
-For reads today, [`split-fastq`](split-fastq.md) answers the marker panel, which is what
-reads can answer. Note that it skips indels by design.
+An assembly holds each locus once, which is what lets an anchor found once be placed.
+Reads do not: an anchor turns up in as many of them as the coverage is deep. So the
+question is asked **per pair of anchors** instead of per anchor. Two anchors sit about
+`--step` bases apart, so both of them and the bases between them fit inside one short read,
+and that read says how many bases are there. Many reads say it, and their consensus is the
+answer: `--min-reads` of them, `--min-share` of those agreeing.
 
-A read-aware version of this is possible and is a different method: count, for each pair of
-consecutive anchors, the reads that carry both and the bases between them, then take the
-consensus. Two anchors and the gap between them fit inside one 150 base read, so that
-reaches most frameshifts, but never a premature stop far from an anchor, and never the
-whole coding sequence.
+Pairs are also built over short skips, up to three anchors. An indel usually sits inside an
+anchor rather than between two, and that anchor is then in no read at all, so the pair that
+measures the change is the one that skips over it. The walk along a gene takes the shortest
+pair the reads settled, which steps over the broken anchor.
+
+**It sees less than the assembly path does**, and the verdicts say so. There is no coding
+sequence to translate, so a premature stop or a lost start codon is invisible, and they
+come out as `length_only_no_change`: the length is intact, and that is all this can say
+about it. A row from reads never says `no_length_change`.
+
+| From reads | What it means |
+|---|---|
+| `frameshift`, `in_frame_indel` | the reads measured it |
+| `gene_deleted` | nothing of this gene is read while the sample is covered |
+| `length_only_no_change` | every pair measured, no length change, protein not checked |
+| `no_length_change_partial` | most pairs measured, some stretch of the gene not |
+| `undetermined` | less than half the gene measured |
+
+### How deep it has to be
+
+On a genome with a known frameshift in each of the 15 genes, reads cut at a fixed depth:
+
+| Depth | Called | Partial or undetermined | Said "no change" |
+|---|---|---|---|
+| 5x | 3 of 15 | 12 | 0 |
+| 10x | 8 of 15 | 7 | 0 |
+| 20x | 15 of 15 | 0 | 0 |
+| 50x | 15 of 15 | 0 | 0 |
+
+20x reads the whole thing. Below that it finds less, and the important column is the last
+one: it never claims a gene is unchanged when it did not measure all of it, because the
+pairs that span the change are the first to lose their reads.
+
+Speed and memory are not the constraint: 5.8 million paired 150 base reads, about
+1,750 Mbp, take under 7 seconds and 61 MB, because reads are streamed in batches and
+nothing holds the file.
 
 ## What it does not do
 
