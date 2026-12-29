@@ -28,6 +28,7 @@ use std::io::Write;
 #[allow(dead_code)] mod excel;
 #[allow(dead_code)] mod fasta_io;
 #[allow(dead_code)] mod lineage;
+#[allow(dead_code)] mod lof;
 #[allow(dead_code, unused_imports)] mod r#match;
 #[allow(dead_code)] mod mixture;
 #[allow(dead_code)] mod model;
@@ -73,6 +74,8 @@ enum Commands {
     // MODIFIED: Add the 'match' subcommand.
     /// Find the best matching reference for a set of FASTQ reads.
     Match(r#match::Args),
+    /// Read loss of function per gene, for catalogue rules a marker panel cannot carry.
+    Lof(lof::Args),
 }
 
 /* ----------------- Logger Initialization ----------------- */
@@ -119,6 +122,7 @@ fn main() -> AppResult<()> {
         Commands::Classify(a) => classify::run(a)?,
         Commands::SplitFastq(a) => classify_split_fastq::run(a)?,
         Commands::Match(a) => r#match::run(a)?,
+        Commands::Lof(a) => lof::run(a)?,
     }
     Ok(())
 }

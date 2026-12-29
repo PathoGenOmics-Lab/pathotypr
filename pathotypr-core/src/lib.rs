@@ -9,6 +9,7 @@
 //! - `classify` — Marker-based variant calling on assemblies
 //! - `classify_split_fastq` — Alignment-free genotyping from FASTQ reads
 //! - `match` — K-mer containment scoring against reference databases
+//! - `lof` — Loss of function per gene, for catalogue rules a marker cannot carry
 //!
 //! # Supporting modules
 //!
@@ -28,6 +29,7 @@ pub mod defaults;
 // Core workflow modules
 pub mod classify;
 pub mod classify_split_fastq;
+pub mod lof;
 pub mod predict;
 pub mod r#match;
 pub mod train;
@@ -63,6 +65,7 @@ pub use vectorizer::{FeatureHasher, KmerCoord};
 // Re-export argument types for Tauri integration
 pub use classify::Args as ClassifyArgs;
 pub use classify_split_fastq::SplitFastqArgs;
+pub use lof::Args as LofArgs;
 pub use predict::PredictArgs;
 pub use r#match::Args as MatchArgs;
 pub use train::{Args as TrainArgs, TrainReport};

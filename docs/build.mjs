@@ -45,12 +45,12 @@ const figures = Object.fromEntries([
 /* ---- the menu ---- */
 const MENU = [
   ['Start', [['getting-started', 'Your first run'], ['installation', 'Installation'], ['gui', 'Desktop app']]],
-  ['Commands', [['train', 'train', 'train'], ['predict', 'predict', 'predict'], ['classify', 'classify', 'classify'], ['split-fastq', 'split-fastq', 'split'], ['match', 'match', 'match']]],
+  ['Commands', [['train', 'train', 'train'], ['predict', 'predict', 'predict'], ['classify', 'classify', 'classify'], ['split-fastq', 'split-fastq', 'split'], ['match', 'match', 'match'], ['lof', 'lof', 'classify']]],
   ['Files', [['input-formats', 'Files you give'], ['marker_format', 'Marker panel'], ['output-files', 'Files you get']]],
   ['More', [['algorithms', 'How it works'], ['benchmarks', 'Speed'], ['faq', 'Questions'], ['citation', 'Cite']]],
 ];
 const ORDER = MENU.flatMap(([, l]) => l), TOP = [['getting-started', 'Start'], ['gui', 'App'], ['classify', 'Commands'], ['output-files', 'Files'], ['algorithms', 'How it works', 1], ['benchmarks', 'Speed', 1], ['faq', 'Questions'], ['citation', 'Cite']];
-const SECTION = p => (/^(getting-started|installation)$/.test(p) ? 'getting-started' : /^(train|predict|classify|split-fastq|match)$/.test(p) ? 'classify' : /^(input-formats|marker_format|output-files)$/.test(p) ? 'output-files' : p);
+const SECTION = p => (/^(getting-started|installation)$/.test(p) ? 'getting-started' : /^(train|predict|classify|split-fastq|match|lof)$/.test(p) ? 'classify' : /^(input-formats|marker_format|output-files)$/.test(p) ? 'output-files' : p);
 
 /* ---- the pieces a page can ask for ---- */
 const dataTable = (t, { only, rows } = {}) => {

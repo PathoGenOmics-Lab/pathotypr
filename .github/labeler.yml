@@ -38,6 +38,12 @@ module:match:
       - any-glob-to-any-file:
           - "pathotypr-core/src/match/**"
 
+module:lof:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "pathotypr-core/src/lof.rs"
+          - "docs/pages/lof.md"
+
 module:gui:
   - changed-files:
       - any-glob-to-any-file:
