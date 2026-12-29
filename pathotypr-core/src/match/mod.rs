@@ -217,7 +217,7 @@ fn count_kmers_from_fastqs(
                     *local_counts.entry(kmer.0).or_insert(0) += 1;
 
                     kmer_count += 1;
-                    if kmer_count % 50000 == 0 && cancellation.is_cancelled() {
+                    if kmer_count.is_multiple_of(50000) && cancellation.is_cancelled() {
                         break 'outer;
                     }
                 }
@@ -329,7 +329,7 @@ pub fn run(args: Args) -> AppResult<()> {
         // Check for paired-end detection
         if args.paired {
             // Manual paired mode: validate even number of files
-            if args.fastqs.len() % 2 != 0 {
+            if !args.fastqs.len().is_multiple_of(2) {
                 return Err(AppError::Generic(format!(
                     "--paired requires an even number of input files. Found {}.",
                     args.fastqs.len()
@@ -356,7 +356,7 @@ pub fn run(args: Args) -> AppResult<()> {
                 // Query_Files. Sorting by sample name settles it, as
                 // classify_split_fastq already does with the same map.
                 let mut samples: Vec<_> = detection_result.samples.iter().collect();
-                samples.sort_by(|(left, _), (right, _)| left.cmp(right));
+                samples.sort_by_key(|(left, _)| *left);
                 samples.into_iter().flat_map(|(_, files)| files.clone()).collect()
             }
         } else {
@@ -508,7 +508,7 @@ fn match_with_raw_sequences(
                 let mut processed = 0usize;
                 for kmer in &ref_kmers {
                     processed += 1;
-                    if processed % 100000 == 0 && cancellation.is_cancelled() {
+                    if processed.is_multiple_of(100000) && cancellation.is_cancelled() {
                         return (idx, 0u64);
                     }
                     if let Some(count) = query_kmer_map.get(kmer) {
@@ -542,7 +542,7 @@ fn match_with_raw_sequences(
     };
 
     while let Some(record) = reader.next() {
-        if processed_refs % batch_size == 0 {
+        if processed_refs.is_multiple_of(batch_size) {
             check_cancelled(cancel_token)?;
         }
 

@@ -66,7 +66,7 @@ pub fn load_model_bundle(path: &str) -> AppResult<ModelBundle> {
         .map_err(|e| AppError::Generic(format!("Failed to decompress model file: {}", e)))?;
 
     let bundle: ModelBundle =
-        bincode::deserialize(&decompressed_data[..]).map_err(|e| AppError::Serialization(e))?;
+        bincode::deserialize(&decompressed_data[..]).map_err(AppError::Serialization)?;
 
     info!("  Model bundle loaded successfully.");
 
@@ -432,9 +432,8 @@ pub fn run(args: PredictArgs) -> AppResult<()> {
             })
             .collect();
 
-        cancellation.check_after().map_err(|e| {
+        cancellation.check_after().inspect_err(|_| {
             cleanup_generated_outputs(&generated_outputs);
-            e
         })?;
 
         // Write batch results immediately
@@ -504,9 +503,8 @@ pub fn run(args: PredictArgs) -> AppResult<()> {
 
     // Write Excel file if requested
     if args.excel {
-        check_cancelled(cancel_token).map_err(|e| {
+        check_cancelled(cancel_token).inspect_err(|_| {
             cleanup_generated_outputs(&generated_outputs);
-            e
         })?;
         if let Some(writer) = excel_writer.take() {
             match writer.finish() {

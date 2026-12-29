@@ -409,7 +409,7 @@ pub fn run(args: SplitFastqArgs) -> AppResult<()> {
         samples_to_process = read_sample_list(list_path)?;
     } else if args.paired {
         // Manual paired mode: files are grouped sequentially in pairs
-        if args.input.len() % 2 != 0 {
+        if !args.input.len().is_multiple_of(2) {
             return Err(AppError::Generic(format!(
                 "--paired requires an even number of input files. Found {}.",
                 args.input.len()
@@ -469,7 +469,7 @@ pub fn run(args: SplitFastqArgs) -> AppResult<()> {
     let mut generated_outputs = Vec::new();
 
     let mut ordered_samples: Vec<(&String, &Vec<String>)> = samples_to_process.iter().collect();
-    ordered_samples.sort_by(|(a, _), (b, _)| a.cmp(b));
+    ordered_samples.sort_by_key(|(a, _)| *a);
 
     let mut used_output_names: HashMap<String, usize> = HashMap::new();
 

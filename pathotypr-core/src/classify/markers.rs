@@ -701,7 +701,7 @@ fn build_index(mut markers: Vec<MarkerKmerEntry>, encoded: bool, anchor_len: usi
                     site_count += 1;
                     site_alleles.push(Vec::new());
                 }
-                if !site_alleles[site].iter().any(|a| *a == marker.alt_allele) {
+                if !site_alleles[site].contains(&marker.alt_allele) {
                     site_alleles[site].push(marker.alt_allele.clone());
                 }
                 Some(site)
