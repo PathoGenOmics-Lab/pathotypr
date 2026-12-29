@@ -1319,8 +1319,19 @@ fn analyse_reads(
             Verdict::Undetermined
         } else if measured == 0 {
             if median_depth >= min_reads && gene_depth == 0 {
-                // Everything else is covered and this gene is not read at all.
-                Verdict::GeneDeleted
+                // Every anchor of this gene is absent while the sample is covered, and
+                // from reads that has two causes which cannot be told apart: the gene is
+                // gone, or it is there and so changed that no anchor of the reference
+                // survives in it. A gene peppered with one substitution every 15 bases
+                // looks exactly like a deleted one, and calling that a loss of function
+                // would be a resistance call on a gene that is present and whole. So the
+                // row says what was seen and leaves the verdict open.
+                notes.push(
+                    "no anchor of this gene is in any read while the sample is covered: \
+                     missing, or present and unrecognisable"
+                        .into(),
+                );
+                Verdict::Undetermined
             } else {
                 notes.push(format!(
                     "{} of {} pairs read deeply enough",
