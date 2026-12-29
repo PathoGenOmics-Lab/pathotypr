@@ -65,6 +65,7 @@ nav:
       - classify: classify.md
       - split-fastq: split-fastq.md
       - match: match.md
+      - lof: lof.md
   - Reference:
       - Input formats: input-formats.md
       - Marker format: marker_format.md
