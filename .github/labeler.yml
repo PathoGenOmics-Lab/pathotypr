@@ -42,7 +42,7 @@ module:lof:
   - changed-files:
       - any-glob-to-any-file:
           - "pathotypr-core/src/lof.rs"
-          - "docs/lof.md"
+          - "docs/pages/lof.md"
 
 module:gui:
   - changed-files:
@@ -55,7 +55,7 @@ area:markers:
       - any-glob-to-any-file:
           - "pathotypr-core/src/classify/markers.rs"
           - "markers/**"
-          - "docs/marker_format.md"
+          - "docs/pages/marker_format.md"
           - ".github/scripts/validate-marker-tsv*.js"
           - ".github/DISCUSSION_TEMPLATE/**"
 
@@ -63,7 +63,6 @@ documentation:
   - changed-files:
       - any-glob-to-any-file:
           - "docs/**"
-          - "mkdocs.yml"
           - "readme.md"
           - "CONTRIBUTING.md"
 

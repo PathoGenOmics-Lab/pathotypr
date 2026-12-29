@@ -218,7 +218,7 @@ pub fn build_markers(
     let mut header_validated = false;
     for line in BufReader::new(file).lines() {
         line_count += 1;
-        if line_count % 4096 == 0 {
+        if line_count.is_multiple_of(4096) {
             if let Some(token) = cancel_token {
                 if token.is_cancelled() {
                     return Err(anyhow::anyhow!("Task cancelled by user"));

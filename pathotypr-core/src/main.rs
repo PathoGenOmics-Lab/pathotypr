@@ -30,6 +30,7 @@ use std::io::Write;
 #[allow(dead_code)] mod lineage;
 #[allow(dead_code)] mod lof;
 #[allow(dead_code, unused_imports)] mod r#match;
+#[allow(dead_code)] mod mixture;
 #[allow(dead_code)] mod model;
 #[allow(dead_code)] mod paired_end;
 #[allow(dead_code)] mod predict;

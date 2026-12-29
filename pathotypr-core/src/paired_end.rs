@@ -222,7 +222,7 @@ pub(crate) fn derive_sample_name(path: &str) -> String {
     }
 
     let normalized = base
-        .trim_end_matches(|c| c == '_' || c == '-' || c == '.')
+        .trim_end_matches(['_', '-', '.'])
         .to_string();
     if normalized.is_empty() {
         Path::new(path)

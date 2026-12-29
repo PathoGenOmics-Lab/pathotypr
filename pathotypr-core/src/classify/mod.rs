@@ -482,8 +482,10 @@ fn collect_marker_lines<'a>(
                     }
                 } else if kmer_alt {
                     // Both alleles turned up and nothing can say which copy
-                    // this locus is. Reporting it present would be a guess.
-                    "ambiguous_both_alleles"
+                    // this locus is. Reporting it present would be a guess,
+                    // and several of these on one lineage are what two strains
+                    // in one assembly look like; see `crate::mixture`.
+                    AMBIGUOUS_BOTH_ALLELES
                 } else if marker_index
                     .site_of(id)
                     .is_some_and(|site| site_read[site] && site_hit_counts[site] < entry.ref_copies)
@@ -954,6 +956,90 @@ fn update_summary_from_detail_line(
     }
 }
 
+/// How each lineage label of the panel was read, per genome.
+type MixtureMap = HashMap<String, HashMap<String, crate::mixture::LabelEvidence>>;
+
+/// The reason an undetermined row carries when the genome showed both alleles
+/// of a marker and no anchor could say which copy of the locus it read.
+const AMBIGUOUS_BOTH_ALLELES: &str = "ambiguous_both_alleles";
+
+/// Folds one detail row into the mixture evidence of its genome: the marker's
+/// variant was found, so its own exact lineage path has one marker present.
+///
+/// The path is kept whole, unlike the summary tally, which also credits every
+/// ancestor. Mixture evidence compares a label's present markers against the
+/// markers the panel defines for that same label, so rolling descendants up
+/// into the parent would compare two different sets.
+fn update_mixture_from_detail_line(mixture_map: &mut MixtureMap, line: &str) {
+    let mut fields = line.split('\t');
+    let genome_name = match fields.next() {
+        Some(value) if !value.is_empty() => value,
+        _ => return,
+    };
+    let genome_entry = mixture_map.entry(genome_name.to_string()).or_default();
+    let lineage_path = match fields.nth(6) {
+        Some(value) if !value.is_empty() => value,
+        _ => return,
+    };
+    genome_entry.entry(lineage_path.to_string()).or_default().present += 1;
+}
+
+/// Folds one undetermined row into the mixture evidence of its genome. These
+/// markers are evidence of nothing, and the criterion leaves them out of every
+/// share it computes, but they still have to be told apart from the markers
+/// the genome read as reference.
+fn update_mixture_from_undetermined_line(mixture_map: &mut MixtureMap, line: &str) {
+    let mut fields = line.split('\t');
+    let genome_name = match fields.next() {
+        Some(value) if !value.is_empty() => value,
+        _ => return,
+    };
+    let genome_entry = mixture_map.entry(genome_name.to_string()).or_default();
+    let lineage_path = match fields.nth(3) {
+        Some(value) if !value.is_empty() => value,
+        _ => return,
+    };
+    // The reason matters for one of them. A marker whose two alleles both
+    // turned up was read, twice, and nothing could say which copy of the locus
+    // either reading came from. Several of those on one lineage are the only
+    // thing an assembly of two strains leaves behind, so they are counted
+    // apart from the markers nothing read at all.
+    let both_alleles = fields.nth(2) == Some(AMBIGUOUS_BOTH_ALLELES);
+    let counts = genome_entry.entry(lineage_path.to_string()).or_default();
+    counts.undetermined += 1;
+    if both_alleles {
+        counts.both_alleles += 1;
+    }
+}
+
+/// How many markers the panel defines for each exact lineage path, counted
+/// over the markers that were actually searched for.
+///
+/// A marker no k-mer could be built for was never looked for, so counting it
+/// as absent would invent a gap in the lineage it belongs to.
+fn panel_label_totals(marker_index: &MarkerIndex) -> HashMap<String, usize> {
+    let mut totals: HashMap<String, usize> = HashMap::new();
+    for entry in marker_index.markers() {
+        *totals.entry(entry.lineage.clone()).or_default() += 1;
+    }
+    totals
+}
+
+/// The mixture evidence of one genome: what was found, plus the markers of
+/// each label that were neither found nor unreadable and were therefore read
+/// as the reference allele.
+fn genome_mixture_evidence(
+    found: Option<HashMap<String, crate::mixture::LabelEvidence>>,
+    panel_totals: &HashMap<String, usize>,
+) -> HashMap<String, crate::mixture::LabelEvidence> {
+    let mut evidence = found.unwrap_or_default();
+    for (label, total) in panel_totals {
+        let counts = evidence.entry(label.clone()).or_default();
+        counts.absent = total.saturating_sub(counts.present + counts.undetermined);
+    }
+    evidence
+}
+
 /// Tallies an undetermined row under the first level of its marker's path:
 /// the drug for a resistance panel, the main lineage for a lineage panel.
 fn update_undetermined_from_line(
@@ -1015,19 +1101,33 @@ fn write_summary(
     undetermined_counts: Option<&HashMap<String, usize>>,
     resistance_counts: Option<&HashMap<String, crate::resistance::Verdict>>,
     nested_classification: bool,
+    mixture: Option<&crate::mixture::MixtureReport>,
 ) -> AppResult<()> {
     let majority_lineage = genome_call(lineage_counts, resistance_counts, nested_classification);
     let (undetermined_total, undetermined_by_label) = undetermined_columns(undetermined_counts);
+    let (mixture_call, mixture_evidence) = mixture_columns(mixture);
     writeln!(
         summary_out,
-        "{}\t{}\t{}\t{}\t{}",
+        "{}\t{}\t{}\t{}\t{}\t{}\t{}",
         genome,
         format_label_counts(lineage_counts),
         majority_lineage,
         undetermined_total,
-        undetermined_by_label
+        undetermined_by_label,
+        mixture_call,
+        mixture_evidence
     )?;
     Ok(())
+}
+
+/// The two mixture summary columns: the verdict and the reasons behind it.
+/// Both are empty for a resistance catalogue, which is not a hierarchy and
+/// therefore has no lineages to find two of.
+fn mixture_columns(mixture: Option<&crate::mixture::MixtureReport>) -> (String, String) {
+    match mixture {
+        Some(report) => (report.verdict().to_string(), report.evidence()),
+        None => (String::new(), String::new()),
+    }
 }
 
 fn cleanup_generated_outputs(paths: &[String]) {
@@ -1108,7 +1208,7 @@ pub fn run(args: Args) -> AppResult<()> {
             "--min-flank-bases {} leaves no room for an allele in a {}-mer; use a value below {}.",
             args.min_flank_bases,
             k,
-            (k + 1) / 2
+            k.div_ceil(2)
         )));
     }
 
@@ -1130,7 +1230,7 @@ pub fn run(args: Args) -> AppResult<()> {
     let base_name = if args.ofile.ends_with(".tsv") { args.ofile.trim_end_matches(".tsv").to_string() } else { args.ofile.clone() };
     generated_outputs.push(detailed_file.clone());
 
-    info!("Writing detailed output to: {}", &detailed_file);
+    info!("Writing detailed output to: {}", detailed_file);
     let mut outfile = match File::create(&detailed_file) {
         Ok(f) => BufWriter::new(f),
         Err(e) => { cleanup_generated_outputs(&generated_outputs); return Err(AppError::Io(e)); }
@@ -1145,7 +1245,7 @@ pub fn run(args: Args) -> AppResult<()> {
     // genome hides behind a nearby change looks exactly like one it lacks.
     let undetermined_file = format!("{}_undetermined.tsv", base_name);
     generated_outputs.push(undetermined_file.clone());
-    info!("Writing undetermined markers to: {}", &undetermined_file);
+    info!("Writing undetermined markers to: {}", undetermined_file);
     let mut undetermined_out = match File::create(&undetermined_file) {
         Ok(f) => BufWriter::new(f),
         Err(e) => { drop(outfile); cleanup_generated_outputs(&generated_outputs); return Err(AppError::Io(e)); }
@@ -1176,10 +1276,15 @@ pub fn run(args: Args) -> AppResult<()> {
     let mut lineage_count_map: HashMap<String, HashMap<String, usize>> = HashMap::new();
     let mut undetermined_count_map: HashMap<String, HashMap<String, usize>> = HashMap::new();
     let mut resistance_map: ResistanceMap = HashMap::new();
+    // Evidence for or against the sample holding a single lineage, kept per
+    // exact lineage path rather than rolled up into the parent.
+    let mut mixture_map: MixtureMap = HashMap::new();
+    let panel_totals = panel_label_totals(&marker_index);
+    let mixture_thresholds = crate::mixture::Thresholds::default();
     let mut emitted_lines = 0usize;
     let process_result = process_genomes(&args, &marker_index, k, &ref_seq, &ref_seq_rc, |row| {
         emitted_lines += 1;
-        if emitted_lines % 2048 == 0 { check_cancelled(cancel_token)?; }
+        if emitted_lines.is_multiple_of(2048) { check_cancelled(cancel_token)?; }
         match row {
             OutputRow::Detail(line) => {
                 write!(outfile, "{}", line).map_err(AppError::Io)?;
@@ -1192,6 +1297,8 @@ pub fn run(args: Args) -> AppResult<()> {
                     update_summary_from_detail_line(&mut lineage_count_map, trimmed);
                     if resistance_panel {
                         update_resistance_from_detail_line(&mut resistance_map, trimmed);
+                    } else {
+                        update_mixture_from_detail_line(&mut mixture_map, trimmed);
                     }
                 }
                 let mut disable_detail_excel = false;
@@ -1210,6 +1317,9 @@ pub fn run(args: Args) -> AppResult<()> {
                 write!(undetermined_out, "{}", line).map_err(AppError::Io)?;
                 let trimmed = line.trim_end_matches(['\n', '\r']);
                 update_undetermined_from_line(&mut undetermined_count_map, trimmed);
+                if !resistance_panel {
+                    update_mixture_from_undetermined_line(&mut mixture_map, trimmed);
+                }
                 let mut disable_undetermined_excel = false;
                 if let Some(writer) = undetermined_excel_writer.as_mut() {
                     let row: Vec<String> = trimmed.split('\t').map(String::from).collect();
@@ -1266,7 +1376,7 @@ pub fn run(args: Args) -> AppResult<()> {
             undetermined_total,
             undetermined_count_map.len(),
             lineage_count_map.len(),
-            &undetermined_file
+            undetermined_file
         );
     } else {
         info!("Every marker was read in every genome, as present or as reference.");
@@ -1274,12 +1384,20 @@ pub fn run(args: Args) -> AppResult<()> {
 
     let summary_file = format!("{}_summary.tsv", base_name);
     generated_outputs.push(summary_file.clone());
-    info!("Writing summary output to: {}", &summary_file);
+    info!("Writing summary output to: {}", summary_file);
     let mut summary_out = match File::create(&summary_file) {
         Ok(f) => BufWriter::new(f),
         Err(e) => { cleanup_generated_outputs(&generated_outputs); return Err(AppError::Io(e)); }
     };
-    let summary_headers = ["genome", "lineage:count", "major_lineage", "undetermined", "undetermined:count"];
+    let summary_headers = [
+        "genome",
+        "lineage:count",
+        "major_lineage",
+        "undetermined",
+        "undetermined:count",
+        "mixture",
+        "mixture_evidence",
+    ];
     if let Err(e) = writeln!(summary_out, "{}", summary_headers.join("\t")) {
         drop(summary_out); cleanup_generated_outputs(&generated_outputs); return Err(AppError::Io(e));
     }
@@ -1295,6 +1413,7 @@ pub fn run(args: Args) -> AppResult<()> {
         None
     };
 
+    let mut not_clonal = 0usize;
     for (idx, (genome, lineage_map)) in ordered_lineages.into_iter().enumerate() {
         if idx % 128 == 0 {
             if let Err(e) = check_cancelled(cancel_token) {
@@ -1315,6 +1434,23 @@ pub fn run(args: Args) -> AppResult<()> {
         let major_lineage = genome_call(&lineage_map, resistance_counts, args.nested_classification);
         let undetermined_counts = undetermined_count_map.get(&genome);
         let (undetermined_total, undetermined_by_label) = undetermined_columns(undetermined_counts);
+        // Read the panel a second time, asking whether one lineage accounts
+        // for every marker that was read. A resistance catalogue has no
+        // hierarchy to ask that of.
+        // A genome where no marker was found at all has nothing to judge, and
+        // reporting it as clonal would read as a finding rather than silence.
+        let mixture = (!resistance_panel && !lineage_map.is_empty()).then(|| {
+            let evidence =
+                genome_mixture_evidence(mixture_map.remove(&genome), &panel_totals);
+            crate::mixture::assess(&evidence, &major_lineage, &mixture_thresholds)
+        });
+        let (mixture_call, mixture_evidence) = mixture_columns(mixture.as_ref());
+        if let Some(report) = mixture.as_ref() {
+            if report.verdict() != crate::mixture::Verdict::Clonal {
+                warn!("⚠️ {} reads as {}: {}", genome, report.verdict(), report.evidence());
+                not_clonal += 1;
+            }
+        }
 
         let mut disable_summary_excel = false;
         if let Some(writer) = summary_excel_writer.as_mut() {
@@ -1324,6 +1460,8 @@ pub fn run(args: Args) -> AppResult<()> {
                 major_lineage,
                 undetermined_total.to_string(),
                 undetermined_by_label,
+                mixture_call,
+                mixture_evidence,
             ];
             if let Err(e) = writer.write_row(&row) {
                 warn!("⚠️ Could not append summary Excel row: {}", e); disable_summary_excel = true;
@@ -1331,7 +1469,7 @@ pub fn run(args: Args) -> AppResult<()> {
         }
         if disable_summary_excel { summary_excel_writer = None; }
 
-        if let Err(e) = write_summary(&mut summary_out, genome.clone(), &shown_counts, undetermined_counts, resistance_counts, args.nested_classification) {
+        if let Err(e) = write_summary(&mut summary_out, genome.clone(), &shown_counts, undetermined_counts, resistance_counts, args.nested_classification, mixture.as_ref()) {
             drop(summary_out); cleanup_generated_outputs(&generated_outputs); return Err(e);
         }
     }
@@ -1339,6 +1477,12 @@ pub fn run(args: Args) -> AppResult<()> {
         drop(summary_out); cleanup_generated_outputs(&generated_outputs); return Err(AppError::Io(e));
     }
     drop(summary_out);
+    if not_clonal > 0 {
+        info!(
+            "{} genomes carry markers that no single lineage accounts for; see the mixture columns of {}",
+            not_clonal, summary_file
+        );
+    }
     if let Err(e) = check_cancelled(cancel_token) {
         cleanup_generated_outputs(&generated_outputs); return Err(e);
     }
@@ -1417,6 +1561,94 @@ pub fn run(args: Args) -> AppResult<()> {
 mod tests {
     use crate::lineage::get_final_lineage_call;
     use std::collections::HashMap;
+
+    use super::{
+        genome_mixture_evidence, panel_label_totals, update_mixture_from_detail_line,
+        update_mixture_from_undetermined_line, MixtureMap, DETAIL_HEADERS, UNDETERMINED_HEADERS,
+    };
+
+    /// A row of the detailed output with one lineage path in its lineage
+    /// column, built from the headers so the test moves with them.
+    fn detail_row(genome: &str, lineage: &str) -> String {
+        let mut fields = vec![String::new(); DETAIL_HEADERS.len()];
+        fields[0] = genome.to_string();
+        fields[7] = lineage.to_string();
+        assert_eq!(DETAIL_HEADERS[7], "lineage");
+        fields.join("\t")
+    }
+
+    fn undetermined_row(genome: &str, lineage: &str) -> String {
+        let mut fields = vec![String::new(); UNDETERMINED_HEADERS.len()];
+        fields[0] = genome.to_string();
+        fields[4] = lineage.to_string();
+        assert_eq!(UNDETERMINED_HEADERS[4], "lineage");
+        fields.join("\t")
+    }
+
+    #[test]
+    fn mixture_evidence_reads_the_whole_lineage_path_of_a_row() {
+        let mut map: MixtureMap = HashMap::new();
+        update_mixture_from_detail_line(&mut map, &detail_row("g1", "L4;L4.3"));
+        update_mixture_from_detail_line(&mut map, &detail_row("g1", "L4;L4.3"));
+        update_mixture_from_detail_line(&mut map, &detail_row("g1", "L4"));
+        update_mixture_from_undetermined_line(&mut map, &undetermined_row("g1", "L4;L4.3"));
+
+        let genome = &map["g1"];
+        // The ancestor is not credited here, unlike the lineage tally.
+        assert_eq!(genome["L4;L4.3"].present, 2);
+        assert_eq!(genome["L4;L4.3"].undetermined, 1);
+        assert_eq!(genome["L4"].present, 1);
+    }
+
+    #[test]
+    fn the_markers_neither_found_nor_unread_are_the_absent_ones() {
+        let mut map: MixtureMap = HashMap::new();
+        for _ in 0..3 {
+            update_mixture_from_detail_line(&mut map, &detail_row("g1", "L2"));
+        }
+        update_mixture_from_undetermined_line(&mut map, &undetermined_row("g1", "L2"));
+        let panel = HashMap::from([("L2".to_string(), 10usize), ("L4".to_string(), 8usize)]);
+
+        let evidence = genome_mixture_evidence(map.remove("g1"), &panel);
+        assert_eq!(evidence["L2"].absent, 6, "ten in the panel, three found, one unread");
+        assert_eq!(evidence["L2"].readable(), 9, "the unread one is no evidence either way");
+        assert_eq!(evidence["L4"].absent, 8, "a lineage whose markers were all read as reference");
+    }
+
+    #[test]
+    fn the_panel_is_counted_per_exact_label() {
+        let markers = [("L4", 2), ("L4;L4.3", 3)];
+        let variants: Vec<crate::classify::markers::MarkerVariant> = markers
+            .iter()
+            .enumerate()
+            .flat_map(|(label_index, (lineage, count))| {
+                // Every marker at its own position: two markers sharing one
+                // position and one pair of alleles are the same k-mer, which
+                // the index holds once.
+                (0..*count).map(move |i| crate::classify::markers::MarkerVariant {
+                    pos: 100 + label_index * 400 + i * 100,
+                    ref_allele: "A".to_string(),
+                    alt_allele: "C".to_string(),
+                    lineage: (*lineage).to_string(),
+                    gene: None,
+                    mutation: None,
+                })
+            })
+            .collect();
+        // Not a repeat: a periodic reference holds every marker's window more
+        // than once, and the index drops markers it cannot tell apart.
+        let mut state = 12345u64;
+        let reference: String = (0..1000)
+            .map(|_| {
+                state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                ["A", "C", "G", "T"][(state >> 33) as usize % 4]
+            })
+            .collect();
+        let index = crate::classify::markers::generate_markerkmer(&variants, &reference, 31, 10);
+        let totals = panel_label_totals(&index);
+        assert_eq!(totals.get("L4"), Some(&2));
+        assert_eq!(totals.get("L4;L4.3"), Some(&3));
+    }
 
     #[test]
     fn nested_call_is_deterministic_on_ties() {

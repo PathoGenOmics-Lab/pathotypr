@@ -5,7 +5,7 @@
 //! The mask keeps the low 20 bits, which are the last ten bases of the
 //! canonical k-mer, so the feature space is the 4^10 ten-mers whatever k is:
 //! k only decides which strand's ten bases are kept. That costs no accuracy
-//! in the tests behind docs/algorithms/feature-hashing.md, so it stays, but a
+//! in the tests described in docs/pages/algorithms.md, so it stays, but a
 //! bucket is not one k-mer and the importance reports have to be read that way.
 //! Stateless — the same hash function is used at train and predict time.
 

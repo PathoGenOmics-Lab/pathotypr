@@ -140,7 +140,9 @@ Three tables come out:
 - **summary**: the count of hits per lineage and the major lineage call, in the
   same shape *pathotypr classify* produces, so the two are directly comparable.
   When the panel is a WHO drug-resistance catalogue the call names the drugs
-  with a grade 1 or 2 marker instead of a lineage.
+  with a grade 1 or 2 marker instead of a lineage. The last two columns say
+  whether one lineage accounts for every marker that was read, with the
+  lineages and read shares behind the verdict.
 - **markers not determined**: the markers the reads could not answer either
   way, with the reason. A marker with no reads on either allele is not a marker
   that is absent, so it is listed here rather than left out. Read it beside the
@@ -160,9 +162,14 @@ it off.
 
 A marker is only called when it has at least *minimum depth* reads and the
 alternate allele reaches *minimum alternate frequency*. The defaults, 10 reads
-and 95%, are strict on purpose: they are chosen for a clonal sample. Lower the
-frequency if you expect mixed infections, and expect more sequencing error to
-come with it.
+and 95%, are strict on purpose: they are chosen for a clonal sample.
+
+There is no need to lower the frequency to find a mixed sample. The reads
+carrying a variant below that threshold are kept and weighed per lineage, and
+the summary's last two columns report a lineage carrying as little as about 1%
+of the reads, with the share it sits at. Lowering the threshold instead calls
+those markers present, which mixes a second strain into the lineage call and
+brings sequencing error in with it.
 
 .. class:: warningmark
 
