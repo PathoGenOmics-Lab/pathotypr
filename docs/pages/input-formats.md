@@ -13,7 +13,7 @@ lead: All of them are text files. The tables are separated by tabs, and FASTA an
 | [Genes to read](#genes) | lof | `-g` |
 | [Annotation](#gff) | classify | `--gff`, `--gff-files`, or the list |
 
-If a result would replace one of the files you give, pathotypr stops before it writes anything. `lof` does not check this yet, so give it an `-o` that is not the name of your gene table.
+If a result would replace one of the files you give, pathotypr stops before it writes anything.
 
 ## Genomes with their lineage {#training}
 

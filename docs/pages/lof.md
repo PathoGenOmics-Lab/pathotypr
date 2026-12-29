@@ -60,10 +60,6 @@ One line for each gene you want read:
 | `-t`, `--threads` | all | Processors to use |
 | `-v`, `--verbose` | off | More detail on the screen. `-vv` gives even more |
 
-:::warn Give the samples their names.
-With `-i sample_1.fasta sample_2.fasta` both rows are called `sample`, because the name is cut at `_1` and `_2` as it is for a pair of read files. Use `-l` with a list and each sample keeps its own name.
-:::
-
 ## How a gene is read {#reading}
 
 `lof` aligns nothing. It uses the same fact the markers use: a word of DNA that is in the reference once finds its place in your genome on its own. Those words are the anchors, and the gene is read twice, in two ways that check each other.
@@ -75,7 +71,7 @@ With `-i sample_1.fasta sample_2.fasta` both rows are called `sample`, because t
 
 The verdict is the protein where it can be read and the distance otherwise. When the two disagree and the anchors read the gene end to end, the anchors win, because the protein may have read past a flank. When the two disagree and the anchors saw no change, nothing is left to stand on and the row says `conflict`.
 
-A word that is in the reference more than once is not used as an anchor, because it cannot say which copy was read. Outside each end of the gene several candidates are kept, so that one changed base beside a gene does not leave it unreadable.
+A word that is in the reference more than once is not used as an anchor, because it cannot say which copy was read. Outside each end of the gene several candidates are kept close together, so that one changed base beside a gene does not leave it unreadable, and a few more up to about 380 bases out, for a gene that was lost together with the stretch around it.
 
 ## What you get {#outputs}
 
@@ -123,7 +119,7 @@ The genomes of this page are invented, and each one had one thing done to it. Th
 
 {{lof-cases}}
 
-Two of them are worth reading twice. The gene that was lost with 50 bases of each side comes out as `undetermined`, not as `gene_deleted`, and the gene cut between two contigs comes out as `undetermined` from the assembly while the reads of the same genome say `length_only_no_change`, because no contig break exists in a read.
+Two of them are worth reading twice. The gene lost with 50 bases of each side is `gene_deleted`, read from the few bases left between its flanking anchors, while the one lost with 500 bases of each side is `undetermined`, because nothing near that gene is left to read it by. And the gene cut between two contigs is `undetermined` from the assembly while the reads of the same genome say `length_only_no_change`, because no contig break exists in a read.
 
 ## From reads {#reads}
 
@@ -154,7 +150,7 @@ Twenty reads at each base is enough for nine genes in ten, and thirty does not i
 A gene split across contigs, a run of N inside it, or a stretch of anchors that were not read all come out as `undetermined`, never as unchanged. A draft assembly gives more of those than a closed chromosome. That is the honest answer, not a failure.
 :::
 
-- **A gene that is lost with the bases beside it.** `gene_deleted` needs the sequence next to the gene to still be there, so that the anchors outside it can be found. When a deletion takes the gene and anything beyond it, the row is `undetermined` with no anchor read, and the rule is not called. Each of the 13 genes of the rule was taken out of the real genome of the ancestor, one gene at a time: all 13 came out as `gene_deleted` when the coding sequence alone went, and all 13 as `undetermined` when one base more on each side went with it. A real deletion rarely stops at the first and the last base of a gene, so this is the case to watch.
+- **A gene lost together with a long stretch around it.** `gene_deleted` needs an anchor on each side of the gene to still be there, and those reach about 380 bases out. A deletion that stops inside that reach is called; a longer one is `undetermined`, with no anchor read. Each of the 13 genes of the rule was taken out of the real genome of the ancestor, one gene at a time: all 13 are `gene_deleted` when the deletion takes the coding sequence and up to 84 bases of each side, 11 of 13 with 100 to 300 bases, and none with 1,000. The two that drop out first are the shortest, where what is left between the anchors could still hold a third of the gene.
 - **The other rules of the catalogue.** The rule for the rifampicin resistance determining region and the one that links *katG* and *ahpC* are not here.
 - **One gene at a time.** There is no reading across genes, and no grade is combined with another.
 - **It has not been tested against phenotypes.** Every loss of function it has called in a gene of grade 1 or 2 was put there on purpose. Resistant isolates of known phenotype are still to be run.
