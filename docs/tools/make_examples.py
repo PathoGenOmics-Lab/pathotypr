@@ -459,7 +459,7 @@ def main():
 
     # 8. The options of each command, as --help prints them
     helps = {}
-    for command in ('train', 'predict', 'classify', 'split-fastq', 'match', 'lof'):
+    for command in ('train', 'predict', 'classify', 'split-fastq', 'match', 'lof', 'interpret'):
         text = subprocess.run([binary, command, '--help'], capture_output=True, text=True, check=True).stdout
         options = {}
         for block in re.split(r'\n(?=\s{2,6}-)', text.split('Options:')[1]):

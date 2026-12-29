@@ -39,15 +39,15 @@
      "value": true,
      "default": "20"
     },
-    "verbose": {
-     "short": "v",
-     "value": false,
-     "default": ""
-    },
     "min-samples-leaf": {
      "short": "",
      "value": true,
      "default": "1"
+    },
+    "verbose": {
+     "short": "v",
+     "value": false,
+     "default": ""
     },
     "help": {
      "short": "h",
@@ -134,14 +134,14 @@
      "value": true,
      "default": ""
     },
-    "verbose": {
-     "short": "v",
-     "value": false,
-     "default": ""
-    },
     "output-prefix": {
      "short": "o",
      "value": true,
+     "default": ""
+    },
+    "verbose": {
+     "short": "v",
+     "value": false,
      "default": ""
     },
     "kmer-size": {
@@ -219,15 +219,15 @@
      "value": true,
      "default": ""
     },
-    "verbose": {
-     "short": "v",
-     "value": false,
-     "default": ""
-    },
     "output-prefix": {
      "short": "o",
      "value": true,
      "default": "split"
+    },
+    "verbose": {
+     "short": "v",
+     "value": false,
+     "default": ""
     },
     "min-depth": {
      "short": "",
@@ -309,14 +309,14 @@
      "value": true,
      "default": "31"
     },
-    "verbose": {
-     "short": "v",
-     "value": false,
-     "default": ""
-    },
     "threads": {
      "short": "t",
      "value": true,
+     "default": ""
+    },
+    "verbose": {
+     "short": "v",
+     "value": false,
      "default": ""
     },
     "early-stop-confidence": {
@@ -389,15 +389,15 @@
      "value": true,
      "default": "30"
     },
-    "verbose": {
-     "short": "v",
-     "value": false,
-     "default": ""
-    },
     "min-read": {
      "short": "",
      "value": true,
      "default": "0.5"
+    },
+    "verbose": {
+     "short": "v",
+     "value": false,
+     "default": ""
     },
     "threads": {
      "short": "t",
@@ -423,6 +423,56 @@
      "short": "",
      "value": true,
      "default": "0.6"
+    },
+    "help": {
+     "short": "h",
+     "value": false,
+     "default": ""
+    }
+   }
+  },
+  "interpret": {
+   "usage": "pathotypr interpret [OPTIONS] --markers <MARKERS> --catalogue <CATALOGUE> --output <OUTPUT>",
+   "options": {
+    "markers": {
+     "short": "m",
+     "value": true,
+     "default": ""
+    },
+    "catalogue": {
+     "short": "c",
+     "value": true,
+     "default": ""
+    },
+    "lof": {
+     "short": "",
+     "value": true,
+     "default": ""
+    },
+    "summary": {
+     "short": "",
+     "value": true,
+     "default": ""
+    },
+    "variants": {
+     "short": "",
+     "value": true,
+     "default": ""
+    },
+    "linked": {
+     "short": "",
+     "value": false,
+     "default": ""
+    },
+    "output": {
+     "short": "o",
+     "value": true,
+     "default": ""
+    },
+    "verbose": {
+     "short": "v",
+     "value": false,
+     "default": ""
     },
     "help": {
      "short": "h",

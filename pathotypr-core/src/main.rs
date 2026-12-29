@@ -35,7 +35,9 @@ use std::io::Write;
 #[allow(dead_code)] mod model;
 #[allow(dead_code)] mod paired_end;
 #[allow(dead_code)] mod predict;
-#[allow(dead_code)] mod resistance;
+#[allow(dead_code)] mod interpret;
+mod resistance;
+mod rules;
 #[allow(dead_code)] mod sparse_tree;
 #[allow(dead_code)] mod split_kmer;
 #[allow(dead_code)] mod train;
@@ -77,6 +79,8 @@ enum Commands {
     Match(r#match::Args),
     /// Read loss of function per gene, for catalogue rules a marker panel cannot carry.
     Lof(lof::Args),
+    /// Answer per drug, joining a run to the catalogue's rules.
+    Interpret(interpret::Args),
 }
 
 /* ----------------- Logger Initialization ----------------- */
@@ -124,6 +128,7 @@ fn main() -> AppResult<()> {
         Commands::SplitFastq(a) => classify_split_fastq::run(a)?,
         Commands::Match(a) => r#match::run(a)?,
         Commands::Lof(a) => lof::run(a)?,
+        Commands::Interpret(a) => interpret::run(a)?,
     }
     Ok(())
 }
