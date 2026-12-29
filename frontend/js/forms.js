@@ -1435,7 +1435,10 @@ async function handleLofSubmit(e) {
         threads: threads.value
       },
       onResult: async (result, runId) =>
-        handleResultWithModal(result, result?.output_path || rowsPath, 'lof', inputFiles || reads, runId)
+        // The ring draws the genes at their real coordinates, which only the
+        // gene table carries, so the panel is told where that table is.
+        handleResultWithModal(result, result?.output_path || rowsPath, 'lof', inputFiles || reads, runId,
+          { genesPath: document.getElementById('lof-genes').value })
     });
   } finally {
     if (!startedRun) setProcessing(false);
@@ -1507,6 +1510,10 @@ async function handleClassifyResult(result, runId, context) {
     if (vizTabBar) vizTabBar.innerHTML = '';
 
     // Sync function: update all tab bars + load content
+    // The tree marks which samples carry resistance, and that lives in the other
+    // set of the same run, so each set is shown the list of both.
+    const setsContext = { ...(context || {}), outputSets: outputSets.map(set => ({ name: set.name, path: set.path })) };
+
     const switchToSet = async (index) => {
       [tabBar, vizTabBar].forEach(bar => {
         if (!bar) return;
@@ -1518,7 +1525,7 @@ async function handleClassifyResult(result, runId, context) {
         const content = await readTextFile(outputSets[index].path);
         if (content) {
           await loadUndeterminedBeside(outputSets[index].path);
-          showInlineResults('classify', outputSets[index].path, content, null, context);
+          showInlineResults('classify', outputSets[index].path, content, null, setsContext);
           refreshVisualizationForTool('classify');
         }
       } catch (err) {
