@@ -39,8 +39,24 @@ use crate::errors::{AppError, AppResult};
 const PHRED_OFFSET: u8 = 33;
 
 /// Reads carrying the minor allele below this share of a locus are error, not
-/// a population. The same floor the panel's own sub-threshold signal uses.
-pub const MIN_MINOR_PERCENT: f32 = crate::mixture::MIN_SUBTHRESHOLD_PERCENT;
+/// a population.
+///
+/// This scan's own floor, deliberately not the panel's
+/// [`crate::mixture::MIN_SUBTHRESHOLD_PERCENT`]. The panel can afford a floor
+/// of one percent because no single marker decides anything there: what rules
+/// a lineage in or out is the share of the reads at all of that lineage's loci
+/// together. This scan has no such aggregate to fall back on. It judges each
+/// locus on its own and then counts the loci, so a floor low enough to let
+/// error through lets it through once per locus, and the count is the verdict.
+///
+/// It was written as an alias of the panel's constant, and when that one went
+/// from five percent to one for the panel's sake this floor followed it
+/// unnoticed. Measured on the pure strain ERR221633 at 116-fold depth: 144
+/// loci read with two alleles at a floor of one percent against 138 at five,
+/// the six extra sitting between 3.8 and 4.9 percent on exactly five reads of
+/// the minor allele. Every figure [`MIN_LOCI`] is calibrated on was measured
+/// at five percent, so that is what this is.
+pub const MIN_MINOR_PERCENT: f32 = 5.0;
 
 /// And below this many, however large the share. A locus read five times, four
 /// of them one way, is a share of 20% on nothing.
@@ -72,11 +88,18 @@ pub const MAX_DEPTH_FACTOR: f32 = 1.25;
 /// Loci needed before the two alleles are called a second strain rather than
 /// the noise of one.
 ///
-/// Measured on four mixtures made in vitro from two clinical isolates each and
+/// Measured on five mixtures made in vitro from two clinical isolates each and
 /// the pure strains they were made from, all on one platform at a comparable
-/// depth: 352, 343, 1169 and 2812 loci against 138 and 142. Two hundred and
-/// fifty sits between them, closer to the pure strains than to the thinnest
+/// depth: 343, 352, 559, 1169 and 2073 loci against 138 and 142. Two hundred
+/// and fifty sits between them, closer to the pure strains than to the thinnest
 /// mixture on purpose, since calling a pure strain mixed is the worse mistake.
+///
+/// Every one of those figures comes from reads carrying their own per-base
+/// qualities. Two of the mixtures were first measured on the same reads served
+/// with the qualities flattened to two values, Q30 on 98.6% of the bases, which
+/// left [`MIN_BASE_QUALITY`] next to nothing to filter and read 2812 and 4325
+/// loci where the real qualities read 559 and 2073. A count from such a file
+/// says nothing about this threshold.
 ///
 /// The depth cap and the quality of the deciding base are what make this
 /// possible. Without them a pure strain reads 2607 loci, which no threshold
@@ -86,10 +109,13 @@ pub const MAX_DEPTH_FACTOR: f32 = 1.25;
 /// mixtures this finds and the panel cannot are precisely those where no
 /// marker tells the two strains apart, so there is nothing to name them with.
 /// What it reports besides the count is the share the minor allele sits at,
-/// which estimates how much of the sample that strain is: measured at 26.9%,
-/// 30.6% and 26.3% on the three 70/30 mixtures and 7.1% on the 90/10 one.
+/// which estimates how much of the sample that strain is: measured at 26.3%,
+/// 26.9%, 30.6% and 35.5% on the four 70/30 mixtures and 7.3% on the 90/10
+/// one. The flattened qualities cost this too, reading the 70/30 mixture at
+/// 13.5% where its real reads say 35.5%, since the loci that error alone put
+/// just over the floor pull the median down.
 ///
-/// Six samples is a thin calibration. A shallower run is worth re-measuring
+/// Seven samples is a thin calibration. A shallower run is worth re-measuring
 /// on, where a minor strain at a tenth of the sample puts fewer reads on a
 /// locus than [`MIN_MINOR_READS`] asks for and this scan stops reaching it.
 pub const MIN_LOCI: usize = 250;
@@ -361,13 +387,10 @@ pub struct Heterozygosity {
     /// The middle of the minor allele's share across those loci, which
     /// estimates how much of the sample the second population is.
     ///
-    /// It reads low when the two strains are far apart. A window holding two
-    /// of their differences inside its 31 bases matches neither the
-    /// reference's form nor a single substitution of it, so those reads are
-    /// lost and the minor allele looks thinner than it is: measured at 13.5%
-    /// on a 70/30 mixture of two lineages, against 26.9% and 30.6% on two
-    /// 70/30 mixtures within one sublineage, which is the case this scan is
-    /// here for. The count does not depend on it.
+    /// It needs the reads' own base qualities: on a 70/30 mixture of two
+    /// lineages it reads 35.5% with them and 13.5% on the same reads with the
+    /// qualities flattened, where error adds loci just over the floor. Two
+    /// 70/30 mixtures within one sublineage read 26.9% and 30.6%.
     pub median_percent: Option<f32>,
     /// The sample's own median depth over the loci it read, which is what the
     /// cap on a single-copy window is taken from.
@@ -816,5 +839,44 @@ mod tests {
         };
         assert!(real.could_look());
         assert!(real.is_mixed());
+    }
+
+    /// The floor this scan judges a locus by is its own, and lowering the
+    /// panel's must not lower it. A locus whose minor allele sits between the
+    /// two floors is error to this scan however the panel reads its markers.
+    #[test]
+    fn the_scan_keeps_its_own_floor_when_the_panel_lowers_its_own() {
+        assert!(
+            crate::mixture::MIN_SUBTHRESHOLD_PERCENT < MIN_MINOR_PERCENT,
+            "this test says something only while the panel's floor is the lower \
+             of the two; if they are equal again, the scan is following the panel"
+        );
+
+        let counts = AlleleCounts::new(8);
+        let put = |at: usize, reference: u32, alternate: u32| {
+            counts.reference[at].store(reference, Ordering::Relaxed);
+            counts.alternate[at].store(alternate, Ordering::Relaxed);
+        };
+        // Five loci of one allele, so the sample's median depth is 126 and the
+        // cap on a single-copy window is 157: neither locus below is near it.
+        for at in 0..5 {
+            put(at, 126, 0);
+        }
+        // Five and nine reads of the minor allele, both enough to clear
+        // MIN_MINOR_READS, at shares that straddle the two floors.
+        put(5, 120, 5); // 4.00%: over the panel's floor, under this scan's
+        put(6, 119, 9); // 7.03%: over both
+
+        let (_, loci) = summarise(&counts, 10);
+        let at = |position: usize| loci.iter().find(|l| l.position == position);
+
+        assert!(
+            at(5).is_none(),
+            "a minor allele at 4% is error to this scan, and it was listed: {:?}",
+            at(5)
+        );
+        let over = at(6).expect("a minor allele at 7% is a population, and it was not listed");
+        assert!(over.counted);
+        assert!((over.percent - 7.03).abs() < 0.01, "share read as {}", over.percent);
     }
 }
