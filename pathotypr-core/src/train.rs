@@ -161,7 +161,7 @@ pub fn prepare_data(
     let mut label_encoder = LabelEncoder::new();
     label_encoder.fit(labels);
     let y_data = label_encoder.transform(labels)
-        .map_err(|e| AppError::Parsing(e))?;
+        .map_err(AppError::Parsing)?;
     if label_encoder.int_to_label.len() < 2 {
         return Err(AppError::NotEnoughData(
             "Training data must contain at least two distinct classes.".to_string(),
@@ -706,7 +706,7 @@ pub fn run(args: Args) -> AppResult<TrainReport> {
         if !test_indices.is_empty() {
             info!("▶ Training evaluation ensemble ({} train, {} test)...", n_training, n_test);
             let (eval_trees, _seeds) = train_ensemble(
-                &x_data_sparse, &y_data, &train_indices.to_vec(),
+                &x_data_sparse, &y_data, train_indices,
                 n_features, num_classes, N_TREES,
                 args.max_depth, args.min_samples_leaf,
                 cancel_token, false,
@@ -715,7 +715,7 @@ pub fn run(args: Args) -> AppResult<TrainReport> {
                 &eval_trees,
                 &x_data_sparse,
                 &y_data,
-                &test_indices.to_vec(),
+                test_indices,
                 num_classes,
                 &label_encoder.int_to_label,
             );

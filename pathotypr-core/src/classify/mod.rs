@@ -1208,7 +1208,7 @@ pub fn run(args: Args) -> AppResult<()> {
             "--min-flank-bases {} leaves no room for an allele in a {}-mer; use a value below {}.",
             args.min_flank_bases,
             k,
-            (k + 1) / 2
+            k.div_ceil(2)
         )));
     }
 
@@ -1230,7 +1230,7 @@ pub fn run(args: Args) -> AppResult<()> {
     let base_name = if args.ofile.ends_with(".tsv") { args.ofile.trim_end_matches(".tsv").to_string() } else { args.ofile.clone() };
     generated_outputs.push(detailed_file.clone());
 
-    info!("Writing detailed output to: {}", &detailed_file);
+    info!("Writing detailed output to: {}", detailed_file);
     let mut outfile = match File::create(&detailed_file) {
         Ok(f) => BufWriter::new(f),
         Err(e) => { cleanup_generated_outputs(&generated_outputs); return Err(AppError::Io(e)); }
@@ -1245,7 +1245,7 @@ pub fn run(args: Args) -> AppResult<()> {
     // genome hides behind a nearby change looks exactly like one it lacks.
     let undetermined_file = format!("{}_undetermined.tsv", base_name);
     generated_outputs.push(undetermined_file.clone());
-    info!("Writing undetermined markers to: {}", &undetermined_file);
+    info!("Writing undetermined markers to: {}", undetermined_file);
     let mut undetermined_out = match File::create(&undetermined_file) {
         Ok(f) => BufWriter::new(f),
         Err(e) => { drop(outfile); cleanup_generated_outputs(&generated_outputs); return Err(AppError::Io(e)); }
@@ -1284,7 +1284,7 @@ pub fn run(args: Args) -> AppResult<()> {
     let mut emitted_lines = 0usize;
     let process_result = process_genomes(&args, &marker_index, k, &ref_seq, &ref_seq_rc, |row| {
         emitted_lines += 1;
-        if emitted_lines % 2048 == 0 { check_cancelled(cancel_token)?; }
+        if emitted_lines.is_multiple_of(2048) { check_cancelled(cancel_token)?; }
         match row {
             OutputRow::Detail(line) => {
                 write!(outfile, "{}", line).map_err(AppError::Io)?;
@@ -1376,7 +1376,7 @@ pub fn run(args: Args) -> AppResult<()> {
             undetermined_total,
             undetermined_count_map.len(),
             lineage_count_map.len(),
-            &undetermined_file
+            undetermined_file
         );
     } else {
         info!("Every marker was read in every genome, as present or as reference.");
@@ -1384,7 +1384,7 @@ pub fn run(args: Args) -> AppResult<()> {
 
     let summary_file = format!("{}_summary.tsv", base_name);
     generated_outputs.push(summary_file.clone());
-    info!("Writing summary output to: {}", &summary_file);
+    info!("Writing summary output to: {}", summary_file);
     let mut summary_out = match File::create(&summary_file) {
         Ok(f) => BufWriter::new(f),
         Err(e) => { cleanup_generated_outputs(&generated_outputs); return Err(AppError::Io(e)); }
@@ -1480,7 +1480,7 @@ pub fn run(args: Args) -> AppResult<()> {
     if not_clonal > 0 {
         info!(
             "{} genomes carry markers that no single lineage accounts for; see the mixture columns of {}",
-            not_clonal, &summary_file
+            not_clonal, summary_file
         );
     }
     if let Err(e) = check_cancelled(cancel_token) {
