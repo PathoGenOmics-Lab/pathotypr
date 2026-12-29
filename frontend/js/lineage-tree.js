@@ -413,8 +413,14 @@ function headline(samples) {
   const mixed = samples.filter(s => s.mixed);
   const parts = [`<strong>${samples.length} ${samples.length === 1 ? 'sample' : 'samples'}</strong>`
     + ` read into <strong>${lineages.size} ${lineages.size === 1 ? 'lineage' : 'lineages'}</strong>`];
-  if (resistant.length) parts.push(`<strong class="rp-red">${resistant.length}</strong> carry a resistance marker`);
-  if (mixed.length) parts.push(`<strong class="rp-warn">${mixed.length}</strong> look like more than one strain`);
+  if (resistant.length) {
+    parts.push(`<strong class="rp-red">${resistant.length}</strong>`
+      + ` ${resistant.length === 1 ? 'carries' : 'carry'} a resistance marker`);
+  }
+  if (mixed.length) {
+    parts.push(`<strong class="rp-warn">${mixed.length}</strong>`
+      + ` ${mixed.length === 1 ? 'looks' : 'look'} like more than one strain`);
+  }
   return `${parts.join(', ')}.`;
 }
 
