@@ -53,7 +53,7 @@ pathotypr split-fastq -l reads.tsv -m panel.tsv -r reference.fasta -o run
 | `--paired` | off | Takes the files two by two, in the order you write them |
 | `--no-auto-paired` | off | Each file is a sample of its own |
 | `--no-anchor-rescue` | off | Does not use the anchors. It is faster and leaves more markers without an answer |
-| `--whole-genome-mixture` | on | Looks for two strains over every position of the reference, and not only where the panel has a marker |
+| `--whole-genome-mixture` | off | Looks for two strains over every position of the reference, and not only where the panel has a marker. Needs a lineage panel |
 | `-k`, `--kmer-size` | `31` | Length of the k-mers, from 1 to 31. An odd number puts the change in the centre |
 | `--excel` | off | Writes Excel files too |
 | `-t`, `--threads` | all | Processors to use |
@@ -101,8 +101,14 @@ so the panel reads them as one and says `single_lineage`, with a `panel_reach`
 that shows how little chance it had.
 
 `--whole-genome-mixture` asks the same question of every position of the
-reference. It is on by default and costs a second pass over the reads; turn it
-off with `--whole-genome-mixture=false` when the run does not need it.
+reference. It costs a second pass over the reads, so you add it when a run
+needs it: it is **off unless you pass it**, and it takes no value, so there is
+nothing to turn off. The desktop app is the other way round, where **Mixture
+beyond the panel** is a box that starts ticked.
+
+It reads a **lineage panel** only. Against a resistance catalogue there is no
+lineage for a second strain to belong to, so the scan does not run and the flag
+changes nothing.
 
 It aligns nothing. A read carrying a change in the middle of a window gives the
 reference's k-mer for that window with its middle base swapped, so putting the
