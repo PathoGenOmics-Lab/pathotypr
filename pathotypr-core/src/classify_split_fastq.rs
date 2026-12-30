@@ -509,6 +509,17 @@ pub fn run(args: SplitFastqArgs) -> AppResult<()> {
         );
         Some(index)
     } else {
+        // A flag that quietly does nothing is worse than one that refuses:
+        // the scan needs a lineage to put a second strain in, so against a
+        // resistance catalogue it cannot run, and saying so here saves the
+        // run that is repeated because nothing appeared.
+        if args.whole_genome_mixture {
+            warn!(
+                "  ⚠️ --whole-genome-mixture reads a lineage panel, and this one is a \
+                 resistance catalogue. The scan will not run. Pass a lineage panel to \
+                 look for two strains over the whole genome."
+            );
+        }
         None
     };
 
