@@ -107,8 +107,8 @@ nothing to turn off. The desktop app is the other way round, where **Mixture
 beyond the panel** is a box that starts ticked.
 
 It reads a **lineage panel** only. Against a resistance catalogue there is no
-lineage for a second strain to belong to, so the scan does not run and the flag
-changes nothing.
+lineage for a second strain to belong to, so the scan does not run; the run
+says so on the log rather than leaving you to wonder why nothing appeared.
 
 It aligns nothing. A read carrying a change in the middle of a window gives the
 reference's k-mer for that window with its middle base swapped, so putting the
