@@ -17,7 +17,7 @@ path = "src/main.rs"
 
 [dependencies]
 # Performance
-mimalloc = { version = "0.1", default-features = false }
+mimalloc = { version = "3.7", default-features = false }
 
 # CLI and UI
 clap = { version = "4.5.28", features = ["derive"] }
@@ -50,7 +50,7 @@ rust-lapper = "2.0.1"
 fxhash = "0.2.1"
 
 # Excel export
-rust_xlsxwriter = "0.104"
+rust_xlsxwriter = "0.107"
 
 # Text processing
 regex = "1.10"
